@@ -7,7 +7,6 @@ import { EMPTY_SCHEMA } from '../../src/engine/types';
 import { RECORDINGS } from '../../src/recordings';
 import { DEMO } from '../../src/recordings/demo';
 import { useApp } from '../../src/store';
-import { parseProject } from '../../src/store/project';
 import { build, random, randomLines } from '../helpers';
 
 const initial = useApp.getState();
@@ -199,28 +198,5 @@ describe('demostración', () => {
     expect(tables()).toEqual(['cliente']);
     expect(app()).toMatchObject({ demo: null, draft: '', busy: false });
     expect(kinds()).toEqual(['user', 'say']);
-  });
-});
-
-describe('proyecto guardado', () => {
-  it('ignora lo que no entiende y descarta datos inválidos', () => {
-    expect(parseProject(null)).toBeNull();
-    expect(parseProject('{"version":2}')).toBeNull();
-    const project = parseProject(
-      JSON.stringify({
-        version: 1,
-        schema: 'TABLE a\nCOL a.id bigint; DROP TABLE x\nCOL a.n text',
-        pins: { a: { x: 1, y: 2 }, b: { x: 1, y: 1 }, c: 'no' },
-        turns: [{ user: 'u', assistant: 'a', note: 'undo' }, { user: 1 }, null],
-        messages: [{ kind: 'say', text: 'hola' }, { kind: 'raro', text: 'x' }],
-      }),
-    );
-    expect(project).toEqual({
-      schema: build('COL a.n text'),
-      pins: { a: { x: 1, y: 2 } },
-      turns: [{ user: 'u', assistant: 'a', note: 'undo' }],
-      messages: [{ kind: 'say', text: 'hola' }],
-      draft: '',
-    });
   });
 });

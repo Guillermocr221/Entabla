@@ -1,6 +1,7 @@
 import type { ModelId } from '../ai/models';
 import type { ModelErrorCode } from '../ai/provider';
 import type { Warning } from '../engine/exporters';
+import type { ProjectNotice } from '../store/projects';
 import type { VoiceState } from '../voice/controller';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -35,6 +36,15 @@ const notices: Record<NonNullable<VoiceState['notice']>, string> = {
   'no-text': 'Tu navegador te oyó, pero no devolvió ningún texto. Prueba otra vez o sigue por escrito.',
   idle: 'Cerré el micrófono porque llevabas un rato sin hablar. Púlsalo para seguir.',
   hidden: 'Cerré el micrófono porque cambiaste de pestaña. Púlsalo para seguir.',
+};
+
+const projectNotices: Record<ProjectNotice, string> = {
+  'not-a-project': 'Ese archivo no es un proyecto de Entabla.',
+  newer: 'Ese proyecto se hizo con una versión más nueva de Entabla. Recarga la página y prueba otra vez.',
+  'too-big': 'Ese archivo es demasiado grande para ser un proyecto de Entabla.',
+  'not-opened': 'No se pudo abrir el proyecto guardado. Recarga la página y prueba otra vez.',
+  'not-saved': 'El navegador no permitió guardar los cambios. Descarga el proyecto para no perderlo.',
+  copied: 'Este proyecto cambió en otra pestaña. Lo que hiciste aquí sigue en una copia, y el otro quedó intacto.',
 };
 
 /** Todos los textos de la interfaz. Otro idioma debe cumplir el tipo `Messages`. */
@@ -106,6 +116,27 @@ export const es = {
     consentYes: 'Usar el micrófono',
     consentNo: 'Seguir por escrito',
   },
+  opening: 'Abriendo tu proyecto…',
+  projects: {
+    title: 'Proyectos',
+    demo: 'demostración',
+    untitled: 'Proyecto sin nombre',
+    name: 'Nombre del proyecto',
+    create: 'Nuevo proyecto',
+    import: 'Abrir archivo',
+    export: 'Descargar proyecto',
+    others: 'Otros proyectos',
+    saved: 'Proyectos guardados',
+    versions: 'Versiones de este proyecto',
+    isCurrent: 'Actual',
+    restore: 'Volver a esta',
+    restoreVersion: (label: string) => `Volver a esta versión: ${label}`,
+    remove: 'Eliminar',
+    removeNamed: (title: string) => `Eliminar ${title}`,
+    removeConfirm: 'Eliminar para siempre',
+    where: 'Los proyectos se guardan solo en este navegador. Descárgalos para tener una copia o abrirlos en otro equipo; el archivo nunca incluye tu clave.',
+    notices: projectNotices,
+  },
   noKey: 'Falta tu clave de Claude para seguir conversando.',
   settings: 'Ajustes',
   key: {
@@ -125,6 +156,8 @@ export const es = {
   },
   model: 'Modelo',
   tokens: 'Tokens de esta sesión',
+  tables: (count: number) => plural(count, 'tabla', 'tablas'),
+  date: (at: number) => new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' }).format(at),
   tokenCount: (input: number, output: number) =>
     `${input.toLocaleString('es')} de entrada, ${output.toLocaleString('es')} de salida`,
   emptyCanvas: 'Lienzo en blanco',

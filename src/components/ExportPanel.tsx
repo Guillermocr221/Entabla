@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EXPORTERS } from '../engine/exporters';
 import { t } from '../i18n';
 import { useApp } from '../store';
+import { downloadText } from './download';
 
 const BUTTON = 'min-h-11 rounded-[10px] px-2 text-[15px] wide:px-3 hover:bg-canvas/10 focus-visible:outline-key';
 
@@ -26,14 +27,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
       () => setCopyLabel(t.copyFailed),
     );
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([result.text], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${t.fileName}.${exporter.extension}`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => downloadText(`${t.fileName}.${exporter.extension}`, result.text);
 
   return (
     <section
