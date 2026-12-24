@@ -3,7 +3,7 @@ import { annotate, buildRequest, type Turn, type TurnNote } from '../ai/conversa
 import { ModelError, type ModelErrorCode, type ModelProvider, type Usage } from '../ai/provider';
 import { recordedProvider } from '../ai/recorded';
 import { emptyHistory, type History, record, redo, undo } from '../engine/history';
-import { interpret } from '../engine/interpreter';
+import { interpret, type Speech } from '../engine/interpreter';
 import type { Point, Positions } from '../engine/layout';
 import { createLineSplitter } from '../engine/lines';
 import { createQueue } from '../engine/queue';
@@ -25,7 +25,7 @@ export type Message = { readonly id: number } & (
   | { readonly kind: 'stopped' }
 );
 
-/** Lo que muestra la nube. `listen` y `speak` llegan con la voz, en la fase 3. */
+/** En qué va el turno. */
 export type Phase = 'idle' | 'think' | 'draw';
 
 export interface AppState extends Snapshot {
@@ -42,6 +42,8 @@ export interface AppState extends Snapshot {
   readonly phase: Phase;
   /** Cambios del último comando, para que la nube vuele hacia ellos. */
   readonly lastChanges: readonly Change[];
+  /** Última frase de Claude, para leerla en voz alta. */
+  readonly lastSpeech: Speech | null;
   /** Turnos vistos de la demostración, o `null` si no se está mostrando. */
   readonly demo: number | null;
   /** El encuadre sigue al dibujo hasta que la persona mueve el lienzo. */
@@ -81,6 +83,7 @@ const BLANK = {
   messages: [],
   turns: [],
   lastChanges: [],
+  lastSpeech: null,
   autoFrame: true,
   focus: null,
 } satisfies Partial<AppState>;
@@ -137,6 +140,7 @@ export const useApp = create<AppState>()((set, get) => {
       onSpeech: (speech) => {
         understood = true;
         say(speech);
+        set({ lastSpeech: speech });
       },
       sleep,
     });
@@ -212,7 +216,10 @@ export const useApp = create<AppState>()((set, get) => {
 
     async send(text, provider) {
       const user = text.trim();
-      if (!user || get().busy) return;
+      if (!user) return;
+      // Recién conectada la clave, la demostración puede estar todavía cerrándose.
+      await get().leaveDemo();
+      if (get().busy) return;
       set({ draft: '' });
       if (containsKey(user)) return say({ kind: 'error', code: 'key-in-message' });
       const answered = await start(provider, user);
@@ -245,7 +252,7 @@ export const useApp = create<AppState>()((set, get) => {
       if (get().demo === null) return;
       running?.abort.abort();
       await running?.done;
-      set({ ...BLANK, demo: null });
+      if (get().demo !== null) set({ ...BLANK, demo: null });
     },
 
     open: ({ schema, pins, turns, messages, draft }) =>

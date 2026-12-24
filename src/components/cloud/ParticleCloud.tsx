@@ -3,8 +3,10 @@ import { HEADER_HEIGHT, ROW_HEIGHT, tableHeight } from '../../engine/layout';
 import { type Change, findTable, type Schema } from '../../engine/types';
 import { useApp } from '../../store';
 import { onMotionChange, reducedMotion } from '../../store/motion';
+import { useVoice, voice } from '../../store/voice';
 import { locate } from '../diagram/locator';
 import { type Cloud, createCloud } from './cloud';
+import { currentMode } from './mode';
 
 /** Cubre toda la pantalla para que las partículas lleguen al diagrama, y deja pasar los clics. */
 export function ParticleCloud({ home }: { home: RefObject<HTMLElement | null> }) {
@@ -20,6 +22,7 @@ export function ParticleCloud({ home }: { home: RefObject<HTMLElement | null> })
         return { x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) * 0.36 };
       },
       locate,
+      volume: voice.level,
     });
     cloud.resize();
     cloud.setCalm(reducedMotion());
@@ -32,13 +35,16 @@ export function ParticleCloud({ home }: { home: RefObject<HTMLElement | null> })
     window.addEventListener('resize', onResize);
     const offMotion = onMotionChange(() => cloud.setCalm(reducedMotion()));
 
-    cloud.setMode(useApp.getState().phase);
+    const syncMode = () => cloud.setMode(currentMode({ ...useVoice.getState(), phase: useApp.getState().phase }));
+    syncMode();
+    const offVoice = useVoice.subscribe(syncMode);
     const offStore = useApp.subscribe((s, before) => {
-      if (s.phase !== before.phase) cloud.setMode(s.phase);
+      if (s.phase !== before.phase) syncMode();
       if (s.lastChanges !== before.lastChanges) for (const c of s.lastChanges) flyTo(cloud, s.schema, c);
     });
     return () => {
       offStore();
+      offVoice();
       offMotion();
       window.removeEventListener('resize', onResize);
       observer.disconnect();

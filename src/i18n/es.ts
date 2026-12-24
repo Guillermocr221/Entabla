@@ -1,6 +1,7 @@
 import type { ModelId } from '../ai/models';
 import type { ModelErrorCode } from '../ai/provider';
 import type { Warning } from '../engine/exporters';
+import type { VoiceState } from '../voice/controller';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -26,6 +27,14 @@ const errors: Record<ModelErrorCode | 'key-in-message', string> = {
   'key-in-message': 'Eso parece tu clave de la API, así que no se envió. Ponla en Ajustes, no en el mensaje.',
 };
 
+const notices: Record<NonNullable<VoiceState['notice']>, string> = {
+  'not-allowed': 'El micrófono no tiene permiso. Actívalo en los permisos del sitio o sigue por escrito.',
+  'no-microphone': 'No se encontró ningún micrófono. Puedes seguir por escrito.',
+  service: 'El servicio de dictado de tu navegador no responde. Prueba otra vez o sigue por escrito.',
+  unknown: 'No se pudo usar el micrófono. Prueba otra vez o sigue por escrito.',
+  silence: 'Dejé de escuchar porque no oí nada. Pulsa el micrófono para seguir.',
+};
+
 /** Todos los textos de la interfaz. Otro idioma debe cumplir el tipo `Messages`. */
 export const es = {
   appName: 'Entabla',
@@ -43,12 +52,19 @@ export const es = {
   statusIdle: 'Listo',
   statusThinking: 'Pensando',
   statusDrawing: 'Dibujando',
+  statusListening: 'Escuchando',
+  statusSpeaking: 'Hablando',
+  hintOpening: 'Abriendo el micrófono',
+  hintListening: 'Haz una pausa y lo envío',
+  hintSpeaking: 'Esc para callar la voz',
+  hintSpeakingTouch: 'Toca el micrófono para interrumpir',
   hintEmpty: 'Cuéntame qué quieres modelar',
   hintNext: '¿Qué cambiamos?',
   hintThinking: 'Leyendo el pedido',
   hintDrawing: 'Los cambios aparecen en el diagrama',
   message: 'Tu mensaje',
-  messagePlaceholder: 'Escribe qué quieres modelar o cambiar',
+  messagePlaceholder: 'Di o escribe un cambio',
+  messagePlaceholderTyped: 'Escribe un cambio',
   send: 'Enviar',
   stop: 'Parar',
   stopped: 'Detuviste la respuesta.',
@@ -65,6 +81,24 @@ export const es = {
     next: 'Siguiente turno',
     again: 'Repetir',
     connect: 'Usar mi clave',
+  },
+  voice: {
+    talk: 'Hablar',
+    finish: 'Terminar y enviar',
+    replies: 'Responder con voz',
+    handsFree: 'Manos libres',
+    shortcut: 'Barra espaciadora para hablar',
+    noDictation: 'Este navegador no permite dictar. Escribe tus pedidos, o usa Chrome, Edge o Safari para hablar.',
+    noOutput: {
+      'no-voice': 'Este equipo no tiene una voz en español, así que las respuestas solo se muestran escritas.',
+      unsupported: 'Este navegador no puede leer las respuestas en voz alta.',
+    },
+    notices,
+    consentTitle: 'Antes de usar el micrófono',
+    consentText: 'Tu navegador convierte la voz en texto. Algunos, como Chrome, envían el audio a su propio servicio para hacerlo.',
+    consentLocal: 'Entabla no graba ni recibe el audio: solo usa el texto, que se envía a Claude.',
+    consentYes: 'Usar el micrófono',
+    consentNo: 'Seguir por escrito',
   },
   noKey: 'Falta tu clave de Claude para seguir conversando.',
   settings: 'Ajustes',

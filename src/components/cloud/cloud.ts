@@ -57,6 +57,8 @@ interface Options {
   /** Centro y radio de la esfera en la pantalla. */
   sphere(): Sphere;
   locate(table: string): ScreenSpot | null;
+  /** Volumen de quien habla, de 0 a 1. */
+  volume(): number;
 }
 
 export interface Cloud {
@@ -70,7 +72,7 @@ export interface Cloud {
 }
 
 /** Nube de partículas en un canvas. Se anima sola, fuera del ciclo de render de React. */
-export function createCloud({ canvas, sphere, locate }: Options): Cloud {
+export function createCloud({ canvas, sphere, locate, volume }: Options): Cloud {
   const g = canvas.getContext('2d');
   let particles: Particle[] = [];
   let center: Sphere = { x: 0, y: 0, r: 0 };
@@ -78,6 +80,7 @@ export function createCloud({ canvas, sphere, locate }: Options): Cloud {
   let blend: number[] = [...MODES.idle];
   let calm = false;
   let clock = 0;
+  let loudness = 0;
   let previous = performance.now();
   let frame = 0;
 
@@ -131,6 +134,9 @@ export function createCloud({ canvas, sphere, locate }: Options): Cloud {
     blend = blend.map((v, i) => v + ((MODES[mode][i] ?? 0) - v) * ease);
     const [size = 1, spin = 0, turbulence = 0, warm = 0] = blend;
     const pulse = mode === 'speak' ? 0.07 * Math.sin(clock * 9) * Math.sin(clock * 3.1) : 0.02 * Math.sin(clock * 1.6);
+    // Sube enseguida con la voz y baja más despacio.
+    const heard = calm ? 0 : volume();
+    loudness += (heard - loudness) * (1 - Math.exp(-dt * (heard > loudness ? 24 : 6)));
     const mix = (a: number, b: number) => Math.round(a + (b - a) * warm);
     const color = `rgb(${mix(230, 255)},${mix(245, 130)},${mix(200, 108)})`;
     const follow = calm ? 1 : 1 - Math.exp(-dt * 8);
@@ -144,7 +150,7 @@ export function createCloud({ canvas, sphere, locate }: Options): Cloud {
       const cx = Math.cos(p.angle) * p.q;
       const cz = Math.sin(p.angle) * p.q;
       const wave = (Math.sin(cx * 3.1 + clock * 1.7) + Math.sin(p.h * 4.3 - clock * 2.1) + Math.sin(cz * 3.7 + clock * 1.3)) / 3;
-      const r = center.r * p.depth * (size + pulse + turbulence * wave);
+      const r = center.r * p.depth * (size + pulse + loudness * 0.22 + (turbulence + loudness * 0.3) * wave);
       const tilted = p.h * 0.94 - cz * 0.34;
       const near = (p.h * 0.34 + cz * 0.94 + 1) / 2;
       p.x += (center.x + cx * r - p.x) * follow;
@@ -164,6 +170,7 @@ export function createCloud({ canvas, sphere, locate }: Options): Cloud {
 
   const cloud: Cloud = {
     setMode(next) {
+      if (next === mode) return;
       mode = next;
       if (calm) draw(performance.now());
     },

@@ -1,6 +1,7 @@
 import { useApp } from './index';
 import { loadProject, saveProject } from './project';
 import { useSettings } from './settings';
+import { startVoice } from './voice';
 
 /** Recupera el proyecto guardado o, si no hay nada ni clave, abre la demostración. */
 export function startApp(): void {
@@ -22,5 +23,6 @@ export function startApp(): void {
     saveProject({ ...s, messages });
   });
 
+  startVoice();
   if (empty && !useSettings.getState().hasKey) void useApp.getState().playDemo();
 }

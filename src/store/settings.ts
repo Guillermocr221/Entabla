@@ -72,3 +72,13 @@ export function currentProvider(): ModelProvider | null {
     },
   };
 }
+
+/** Envía el pedido o, si falta la clave, abre la pantalla para ponerla sin perder lo escrito. */
+export function sendDraft(text: string): void {
+  const provider = currentProvider();
+  if (provider) void useApp.getState().send(text, provider);
+  else {
+    useApp.getState().setDraft(text);
+    useSettings.getState().setOpen(true);
+  }
+}

@@ -190,6 +190,16 @@ describe('demostración', () => {
     await app().leaveDemo();
     expect(app()).toMatchObject({ demo: null, turns: [], messages: [], schema: EMPTY_SCHEMA });
   });
+
+  it('un mensaje enviado con la demostración a medias la cierra y no se pierde', async () => {
+    const demo = app().playDemo();
+    void app().leaveDemo();
+    await app().send('clientes', fake(['SAY Va.\nTABLE cliente']).provider);
+    await demo;
+    expect(tables()).toEqual(['cliente']);
+    expect(app()).toMatchObject({ demo: null, draft: '', busy: false });
+    expect(kinds()).toEqual(['user', 'say']);
+  });
 });
 
 describe('proyecto guardado', () => {

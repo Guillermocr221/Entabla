@@ -1,14 +1,21 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { t } from '../i18n';
-import { type AppState, type Message, useApp } from '../store';
-import { useSettings } from '../store/settings';
+import { type Message, useApp } from '../store';
+import { sendDraft, useSettings } from '../store/settings';
+import { useVoice } from '../store/voice';
+import type { CloudMode } from './cloud/cloud';
 import { ParticleCloud } from './cloud/ParticleCloud';
-import { Composer, sendDraft } from './Composer';
+import { currentMode } from './cloud/mode';
+import { Composer } from './Composer';
 import { DemoPanel } from './DemoPanel';
+import { VoiceBar } from './VoiceBar';
 
 export function ConversationPanel({ children }: { children?: ReactNode }) {
   const messages = useApp((s) => s.messages);
   const phase = useApp((s) => s.phase);
+  const dictation = useVoice((s) => s.dictation);
+  const speaking = useVoice((s) => s.speaking);
+  const canDictate = useVoice((s) => s.canDictate);
   const demo = useApp((s) => s.demo);
   const empty = useApp((s) => s.schema.tables.length === 0);
   const log = useRef<HTMLDivElement>(null);
@@ -18,7 +25,8 @@ export function ConversationPanel({ children }: { children?: ReactNode }) {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages]);
 
-  const [status, hint] = statusOf(phase, empty);
+  const mode = currentMode({ phase, dictation, speaking });
+  const [status, hint] = statusOf(mode, dictation === 'opening', empty);
   return (
     <aside
       aria-label={t.conversation}
@@ -29,7 +37,17 @@ export function ConversationPanel({ children }: { children?: ReactNode }) {
         <p role="status" className="font-title text-[21px] leading-tight font-semibold text-accent">
           {status}
         </p>
-        <p className="mt-1 text-sm text-muted">{hint}</p>
+        <p className="mt-1 text-sm text-muted">
+          {mode === 'speak' && canDictate ? (
+            <>
+              <span className="pointer-coarse:hidden">{hint}</span>
+              <span className="hidden pointer-coarse:inline">{t.hintSpeakingTouch}</span>
+            </>
+          ) : (
+            hint
+          )}
+          {canDictate && mode === 'idle' && <span className="block pointer-coarse:hidden max-wide:hidden">{t.voice.shortcut}</span>}
+        </p>
       </div>
       <div
         ref={log}
@@ -46,14 +64,17 @@ export function ConversationPanel({ children }: { children?: ReactNode }) {
       {children}
       <DemoPanel />
       <Composer />
+      <VoiceBar />
       <ParticleCloud home={cloud} />
     </aside>
   );
 }
 
-function statusOf(phase: AppState['phase'], empty: boolean): [status: string, hint: string] {
-  if (phase === 'think') return [t.statusThinking, t.hintThinking];
-  if (phase === 'draw') return [t.statusDrawing, t.hintDrawing];
+function statusOf(mode: CloudMode, opening: boolean, empty: boolean): [status: string, hint: string] {
+  if (mode === 'listen') return [t.statusListening, opening ? t.hintOpening : t.hintListening];
+  if (mode === 'speak') return [t.statusSpeaking, t.hintSpeaking];
+  if (mode === 'think') return [t.statusThinking, t.hintThinking];
+  if (mode === 'draw') return [t.statusDrawing, t.hintDrawing];
   return [t.statusIdle, empty ? t.hintEmpty : t.hintNext];
 }
 
