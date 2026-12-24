@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { sameSchema } from '../engine/types';
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useApp } from '../store';
 import { MAX_NAME, titleOf } from '../store/project';
 import { exportProject, type ProjectSummary, useProjects } from '../store/projects';
@@ -11,6 +11,7 @@ const PLAIN = 'min-h-11 rounded-[10px] border border-key px-4 enabled:hover:bg-c
 const SMALL = 'min-h-11 shrink-0 rounded-[10px] px-3 enabled:hover:bg-canvas/10 disabled:opacity-50';
 
 export function ProjectsDialog() {
+  const t = useT();
   const { dialog: open, setDialog, items, id, switching, notice, create, importFile } = useProjects();
   const demo = useApp((s) => s.demo !== null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -92,6 +93,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Current() {
+  const t = useT();
   const { id, remove, switching } = useProjects();
   const { name, messages, versions, schema, busy } = useApp();
   const empty = schema.tables.length === 0 && messages.length === 0 && versions.length === 0 && !name;
@@ -114,7 +116,7 @@ function Current() {
           <button
             type="button"
             disabled={empty || busy}
-            onClick={() => downloadText(`${fileName(title)}.entabla.json`, exportProject(), 'application/json')}
+            onClick={() => downloadText(`${fileName(title) || t.fileName}.entabla.json`, exportProject(), 'application/json')}
             className={`${PLAIN} focus-visible:outline-key`}
           >
             {t.projects.export}
@@ -154,6 +156,7 @@ function Current() {
 }
 
 function Row({ project: p }: { project: ProjectSummary }) {
+  const t = useT();
   const { open, remove, switching } = useProjects();
   const title = p.title || t.projects.untitled;
   return (
@@ -176,6 +179,7 @@ function Row({ project: p }: { project: ProjectSummary }) {
 
 /** Eliminar no se puede deshacer: pide un segundo clic. */
 function Remove({ label, disabled, onRemove }: { label?: string; disabled: boolean; onRemove: () => Promise<void> }) {
+  const t = useT();
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
@@ -204,4 +208,4 @@ const fileName = (title: string) =>
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || t.fileName;
+    .replace(/^-|-$/g, '');

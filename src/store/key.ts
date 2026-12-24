@@ -22,7 +22,7 @@ export const looksLikeKey = (text: string): boolean => /^sk-ant-(?!admin)[\w-]{1
 export const containsKey = (text: string): boolean => /sk-ant-[\w-]{16,}/.test(text);
 
 /** Última barrera: nada con forma de clave llega a un proyecto guardado o exportado. */
-export const withoutKeys = (text: string): string => text.replace(/sk-ant-[\w-]{16,}/g, '[clave eliminada]');
+export const withoutKeys = (text: string): string => text.replace(/sk-ant-[\w-]{16,}/g, '[•••]');
 
 export function readKey(): string | null {
   for (const store of stores()) {

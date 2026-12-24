@@ -55,10 +55,12 @@ function setup(options: Partial<VoiceDeps> = {}) {
 }
 
 it('pide siempre un español con país, porque Edge rechaza `es` y `es-419`', () => {
-  expect(dictationLanguage(['es-419', 'es', 'es-ES', 'en'])).toBe('es-MX');
-  expect(dictationLanguage(['es', 'es-PE'])).toBe('es-PE');
-  expect(dictationLanguage(['es'])).toBe('es-ES');
-  expect(dictationLanguage(['en-US'])).toBe('es-ES');
+  expect(dictationLanguage(['es-419', 'es', 'es-ES', 'en'], 'es')).toBe('es-MX');
+  expect(dictationLanguage(['es', 'es-PE'], 'es')).toBe('es-PE');
+  expect(dictationLanguage(['es'], 'es')).toBe('es-ES');
+  expect(dictationLanguage(['en-US'], 'es')).toBe('es-ES');
+  expect(dictationLanguage(['es-PE', 'en', 'en-GB'], 'en')).toBe('en-GB');
+  expect(dictationLanguage(['es-PE', 'en'], 'en')).toBe('en-US');
 });
 
 /** Abre el micrófono y deja la conversación lista. */

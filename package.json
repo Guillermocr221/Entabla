@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "Conversa tu base de datos: diagramas entidad-relación por voz o texto",
   "license": "MIT",
+  "homepage": "https://guillermocr221.github.io/Entabla/",
+  "repository": "github:Guillermocr221/Entabla",
   "private": true,
   "type": "module",
   "engines": {
@@ -30,6 +32,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@dbml/core": "^13.1.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",

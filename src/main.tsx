@@ -1,9 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { t } from './i18n';
+import { useT } from './i18n';
 import './index.css';
 import { startApp } from './store/start';
+
+function Opening() {
+  return (
+    <p role="status" className="grid h-full place-items-center text-accent">
+      {useT().opening}
+    </p>
+  );
+}
 
 const root = document.getElementById('root');
 if (root) {
@@ -12,9 +20,7 @@ if (root) {
   const timer = setTimeout(
     () =>
       view.render(
-        <p role="status" className="grid h-full place-items-center text-accent">
-          {t.opening}
-        </p>,
+        <Opening />,
       ),
     300,
   );

@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useApp } from '../store';
 import { titleOf } from '../store/project';
 import { useProjects } from '../store/projects';
@@ -7,6 +7,7 @@ import { useSettings } from '../store/settings';
 const BUTTON = 'min-h-11 rounded-[10px] px-2.5 text-[15px] enabled:hover:bg-white/10 disabled:opacity-40 wide:px-3';
 
 export function Toolbar({ exportOpen, onToggleExport }: { exportOpen: boolean; onToggleExport: () => void }) {
+  const t = useT();
   const busy = useApp((s) => s.busy);
   const canUndo = useApp((s) => s.history.past.length > 0);
   const canRedo = useApp((s) => s.history.future.length > 0);

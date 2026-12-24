@@ -1,10 +1,11 @@
 import type { FormEvent, KeyboardEvent } from 'react';
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useApp } from '../store';
 import { sendDraft } from '../store/settings';
 import { useVoice, voice } from '../store/voice';
 
 export function Composer() {
+  const t = useT();
   const draft = useApp((s) => s.draft);
   // Escribir durante la demostración no espera a que termine: Enviar abre la pantalla de la clave.
   const canStop = useApp((s) => s.busy && !(s.demo !== null && s.draft.trim()));
@@ -36,7 +37,7 @@ export function Composer() {
           setDraft(e.target.value);
         }}
         onKeyDown={onKeyDown}
-        className="h-15 min-w-0 flex-1 resize-none rounded-xl border border-[#3a8273] bg-canvas px-3 py-2 text-base leading-tight placeholder:text-muted"
+        className="h-15 min-w-0 flex-1 resize-none rounded-xl border border-[#4a9685] bg-canvas px-3 py-2 text-base leading-tight placeholder:text-muted"
       />
       {canDictate && (
         <button

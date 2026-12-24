@@ -1,15 +1,18 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { isModelId, MODELS } from '../ai/models';
-import { t } from '../i18n';
+import { isLang, LANGUAGES, useLanguage, useT } from '../i18n';
 import { useApp } from '../store';
 import { looksLikeKey } from '../store/key';
+import { setLanguage } from '../store/language';
 import { useSettings } from '../store/settings';
 
 const PRIMARY = 'min-h-11 rounded-[10px] bg-canvas px-4 font-semibold text-white hover:bg-key';
 const PLAIN = 'min-h-11 rounded-[10px] border border-key px-4 hover:bg-canvas/10';
 
 export function SettingsDialog() {
+  const t = useT();
   const { open, setOpen, model, setModel } = useSettings();
+  const lang = useLanguage((s) => s.lang);
   const usage = useApp((s) => s.usage);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -55,6 +58,20 @@ export function SettingsDialog() {
               ))}
             </select>
           </label>
+          <label className="flex flex-col gap-1.5 font-semibold">
+            {t.language}
+            <select
+              value={lang}
+              onChange={(e) => isLang(e.target.value) && setLanguage(e.target.value)}
+              className="min-h-11 rounded-[10px] border border-key bg-white px-2 font-normal focus-visible:outline-key"
+            >
+              {Object.entries(LANGUAGES).map(([id, { name }]) => (
+                <option key={id} value={id} lang={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
           <p className="text-sm text-type" data-testid="usage">
             {t.tokens}: {t.tokenCount(usage.input, usage.output)}
           </p>
@@ -65,6 +82,7 @@ export function SettingsDialog() {
 }
 
 function KeySection() {
+  const t = useT();
   const { hasKey, remembered, connect, disconnect } = useSettings();
   const [invalid, setInvalid] = useState(false);
   const input = useRef<HTMLInputElement>(null);

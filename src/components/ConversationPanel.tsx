@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { type Message, useApp } from '../store';
 import { sendDraft, useSettings } from '../store/settings';
 import { useVoice } from '../store/voice';
@@ -10,6 +10,7 @@ import { DemoPanel } from './DemoPanel';
 import { VoiceBar } from './VoiceBar';
 
 export function ConversationPanel({ children }: { children?: ReactNode }) {
+  const t = useT();
   const messages = useApp((s) => s.messages);
   const phase = useApp((s) => s.phase);
   const busy = useApp((s) => s.busy);
@@ -25,6 +26,19 @@ export function ConversationPanel({ children }: { children?: ReactNode }) {
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages]);
+
+  useEffect(() => {
+    const element = log.current;
+    if (!element) return;
+    // Si lo de arriba crece y la lista encoge, lo último sigue a la vista, salvo que se esté leyendo más atrás.
+    let height = element.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (element.scrollHeight - element.scrollTop - height < 8) element.scrollTop = element.scrollHeight;
+      height = element.clientHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const mode = currentMode({ phase, dictation, hearing, speaking });
   const status = { listen: t.statusListening, speak: t.statusSpeaking, think: t.statusThinking, draw: t.statusDrawing, idle: t.statusIdle }[mode];
@@ -87,6 +101,7 @@ const STYLES: Record<Message['kind'], string> = {
 };
 
 function Entry({ message: m }: { message: Message }) {
+  const t = useT();
   const setOpen = useSettings((s) => s.setOpen);
   const toSettings = m.kind === 'error' && (m.code === 'invalid-key' || m.code === 'forbidden' || m.code === 'key-in-message');
   return (
@@ -102,6 +117,7 @@ function Entry({ message: m }: { message: Message }) {
 }
 
 function Suggestions() {
+  const t = useT();
   const busy = useApp((s) => s.busy);
   return t.suggestions.map((text) => (
     <button

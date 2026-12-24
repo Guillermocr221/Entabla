@@ -1,8 +1,9 @@
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useProjects } from '../store/projects';
 
 /** Problemas al guardar, sobre el diagrama. Con la lista abierta, los muestra ella. */
 export function ProjectNotice() {
+  const t = useT();
   const { notice, dialog, dismiss } = useProjects();
   if (!notice || dialog) return null;
   return (

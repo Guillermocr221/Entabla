@@ -31,7 +31,7 @@ describe('versiones', () => {
     expect(tables()).toEqual(['producto']);
     expect(app().turns).toHaveLength(2);
     expect(app().versions).toHaveLength(2);
-    const last = buildRequest(app().turns, app().schema, 'sigue').messages.at(-1)?.content;
+    const last = buildRequest(app().turns, app().schema, 'sigue', 'es').messages.at(-1)?.content;
     expect(last).toContain('volví a una versión anterior');
     expect(last).not.toContain('marca');
     app().undo();

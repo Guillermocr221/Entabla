@@ -139,6 +139,7 @@ export const es = {
   },
   noKey: 'Falta tu clave de Claude para seguir conversando.',
   settings: 'Ajustes',
+  language: 'Idioma (Language)',
   key: {
     title: 'Tu clave de Claude',
     intro: 'Entabla es gratis y no tiene servidor. Usa tu propia clave de la API, y cada turno consume saldo de tu cuenta.',
@@ -164,6 +165,11 @@ export const es = {
   summary: (tables: number, refs: number) =>
     `${plural(tables, 'tabla', 'tablas')}, ${plural(refs, 'relación', 'relaciones')}`,
   newName: 'Nuevo nombre',
+  renameNamed: (name: string) => `Renombrar ${name}`,
+  tableHelp: 'Intro cambia el nombre. Las flechas arriba y abajo recorren las columnas. Mayúsculas y una flecha mueven la tabla.',
+  nullable: 'admite nulos',
+  pointsTo: (target: string) => `apunta a ${target}`,
+  edge: (from: string, to: string) => `${from} apunta a ${to}`,
   exportTitle: 'Esquema exportado',
   format: 'Formato',
   copy: 'Copiar',

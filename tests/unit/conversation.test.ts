@@ -51,8 +51,8 @@ describe('pedido a Claude', () => {
 
   it('lleva las reglas, los últimos 8 turnos, el esquema completo y el pedido', () => {
     const turns = Array.from({ length: 11 }, (_, i) => turn(i));
-    const { system, messages } = buildRequest(turns, build('COL a.id bigint PK'), 'agrega b');
-    expect(system).toBe(RULES);
+    const { system, messages } = buildRequest(turns, build('COL a.id bigint PK'), 'agrega b', 'es');
+    expect(system).toBe(RULES.es);
     expect(messages).toHaveLength(MAX_TURNS * 2 + 1);
     expect(messages[0]).toEqual({ role: 'user', content: 'pedido 3' });
     expect(messages.at(-2)).toEqual({ role: 'assistant', content: 'SAY respuesta 10' });
@@ -64,7 +64,7 @@ describe('pedido a Claude', () => {
   });
 
   it('indica que el esquema está vacío', () => {
-    expect(buildRequest([], EMPTY_SCHEMA, 'hola').messages[0]?.content).toContain('Esquema actual:\n(vacío)');
+    expect(buildRequest([], EMPTY_SCHEMA, 'hola', 'es').messages[0]?.content).toContain('Esquema actual:\n(vacío)');
   });
 });
 
@@ -177,7 +177,7 @@ describe('conversación', () => {
 
 describe('demostración', () => {
   it('avanza turno a turno, vuelve a empezar y se va sin dejar rastro', async () => {
-    for (let i = 1; i <= DEMO.length; i++) {
+    for (let i = 1; i <= DEMO.es.length; i++) {
       await app().playDemo();
       expect(app().demo).toBe(i);
       expect(kinds()).not.toContain('error');

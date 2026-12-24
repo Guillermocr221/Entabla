@@ -8,6 +8,7 @@ import type { Point, Positions } from '../engine/layout';
 import { createLineSplitter } from '../engine/lines';
 import { createQueue } from '../engine/queue';
 import { type Change, EMPTY_SCHEMA, findTable, sameSchema, type Schema } from '../engine/types';
+import { currentLanguage } from '../i18n';
 import { DEMO } from '../recordings/demo';
 import { containsKey } from './key';
 import { reducedMotion } from './motion';
@@ -129,7 +130,7 @@ export const useApp = create<AppState>()((set, get) => {
   /** Un turno completo, venga de Claude o de una grabación. Devuelve si llegó algo de texto. */
   const turn = async (provider: ModelProvider, user: string | null, signal: AbortSignal): Promise<boolean> => {
     const before = snapshot();
-    const request = { ...buildRequest(get().turns, before.schema, user ?? ''), signal };
+    const request = { ...buildRequest(get().turns, before.schema, user ?? '', currentLanguage()), signal };
     set({ busy: true, phase: 'think', highlights: NO_HIGHLIGHTS });
     if (user !== null) say({ kind: 'user', text: user });
 
@@ -253,12 +254,13 @@ export const useApp = create<AppState>()((set, get) => {
 
     async playDemo() {
       if (get().busy) return;
+      const turns = DEMO[currentLanguage()];
       let { demo } = get();
-      if (demo === null || demo >= DEMO.length) {
+      if (demo === null || demo >= turns.length) {
         demo = 0;
         set({ ...BLANK, demo });
       }
-      const recorded = DEMO[demo];
+      const recorded = turns[demo];
       if (!recorded) return;
       set({ demo: demo + 1 });
       await start(recordedProvider(recorded.text, reducedMotion() ? 0 : DEMO_THINK_MS), recorded.user);
