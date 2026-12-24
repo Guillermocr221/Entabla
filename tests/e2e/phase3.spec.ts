@@ -4,25 +4,31 @@ import { sse } from '../sse';
 const KEY = 'sk-ant-api03-falsa-para-pruebas';
 
 interface Fake {
-  phrases: string[];
   spoken: string[];
-  /** Veces que micrófono y voz coincidieron. */
-  overlaps: number;
+  /** Lo que el micrófono oyó de la propia app. */
+  echoes: string[];
+  /** Veces que se abrió el dictado. */
+  sessions: number;
   streams: MediaStream[];
-  /** La persona dice algo por el micrófono abierto. */
-  say(text: string): void;
+  /** La persona dice algo por el micrófono; `false` si está cerrado. */
+  say(text: string): boolean;
 }
 const fake = (page: Page) => page.evaluate(() => (window as unknown as { fake: Fake }).fake);
 
 /**
- * Dictado y voz simulados. Cada apertura del micrófono dicta la siguiente frase; con una vacía, espera a `say`.
- * Las frases largas de la app duran hasta que alguien la calla.
- * Si coinciden, el dictado «oye» lo que dice la app, como pasaría de verdad.
+ * Dictado y voz simulados. El dictado oye a la persona (`say`) y también, algo deformada, la voz de la app.
+ * Se corta solo cada pocos segundos, como los de verdad. Las frases largas de la app duran hasta que alguien la calla.
  */
-async function fakeVoice(page: Page, phrases: string[], error = '') {
+async function fakeVoice(page: Page, error = '') {
   await page.addInitScript(
-    ({ phrases, error }) => {
-      const state = { phrases, spoken: [] as string[], overlaps: 0, streams: [] as MediaStream[], say: (text: string) => mic?.emit(text) };
+    ({ error }) => {
+      const state = {
+        spoken: [] as string[],
+        echoes: [] as string[],
+        sessions: 0,
+        streams: [] as MediaStream[],
+        say: (text: string) => mic?.emit(text) ?? false,
+      };
       let mic: FakeRecognition | null = null;
       let queue: { text: string; onend?: () => void }[] = [];
 
@@ -32,16 +38,25 @@ async function fakeVoice(page: Page, phrases: string[], error = '') {
         onerror?: (e: unknown) => void;
         onend?: () => void;
         private timers: number[] = [];
+        private parts: string[] = [];
+        /** Alarga la última frase o empieza otra. */
         emit(text: string) {
-          this.onresult?.({ results: [[{ transcript: text }]] });
+          if (this.parts.length && text.startsWith(this.parts.at(-1) as string)) this.parts.pop();
+          this.parts.push(text);
+          this.onresult?.({ results: this.parts.map((transcript) => [{ transcript }]) });
+          return true;
         }
         hear(text: string) {
-          state.overlaps++;
-          this.emit(text);
+          // Palabra por palabra, y con una de cada tres mal entendida.
+          const words = text.split(' ').map((w, i) => (i % 3 === 1 ? w.slice(0, -1) : w));
+          state.echoes.push(words.join(' '));
+          words.forEach((_, i) => this.timers.push(window.setTimeout(() => this.emit(words.slice(0, i + 1).join(' ')), 150 + i * 80)));
         }
         start() {
           activate(this);
+          state.sessions++;
           if (queue[0]) this.hear(queue[0].text);
+          this.timers.push(window.setTimeout(() => this.close(), 6000));
           this.timers.push(
             window.setTimeout(() => {
               if (error) {
@@ -50,11 +65,6 @@ async function fakeVoice(page: Page, phrases: string[], error = '') {
               }
               this.onstart?.();
             }, 40),
-          );
-          const phrase = error ? undefined : state.phrases.shift();
-          if (!phrase) return;
-          phrase.split(' ').forEach((_, i, words) =>
-            this.timers.push(window.setTimeout(() => this.emit(words.slice(0, i + 1).join(' ')), 500 + i * 60)),
           );
         }
         stop() {
@@ -109,16 +119,16 @@ async function fakeVoice(page: Page, phrases: string[], error = '') {
         return stream;
       };
     },
-    { phrases, error },
+    { error },
   );
 }
 
-/** Habla y devuelve lo que muestra la caja en el siguiente fotograma, sin depender de lo que tarde la prueba. */
+/** Habla en cuanto el micrófono oye, y devuelve lo que muestra la caja, sin depender de lo que tarde la prueba. */
 const say = (page: Page, text: string, typed = '') =>
   page.evaluate(
     async ([text, typed]) => {
       const box = document.querySelector('textarea') as HTMLTextAreaElement;
-      (window as unknown as { fake: Fake }).fake.say(text);
+      while (!(window as unknown as { fake: Fake }).fake.say(text)) await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
       if (typed) {
         box.focus();
@@ -148,56 +158,67 @@ const mic = (page: Page) => page.getByRole('button', { name: 'Hablar', exact: tr
 const status = (page: Page) => page.getByRole('status');
 const accept = (page: Page) => page.getByRole('button', { name: 'Usar el micrófono' }).click();
 
+const closeMic = (page: Page) => page.getByRole('button', { name: 'Cerrar el micrófono' });
+
 test('cinco turnos seguidos con un solo toque, sin transcribirse a sí misma', async ({ page }, info) => {
-  const phrases = ['una tienda online', 'agrega marcas', 'agrega cupones', 'agrega reseñas', 'agrega envíos'];
-  await fakeVoice(page, ['', ...phrases.slice(1)]);
+  const phrases = ['una tienda online', 'agrega marcas y logos', 'ahora los cupones', 'también reseñas', 'faltan los envíos'];
+  await fakeVoice(page);
   const names = ['producto', 'marca', 'cupon', 'resena', 'envio'];
-  const pedidos = await open(page, names.map((n) => `SAY Agrego ${n}.\nTABLE ${n}\nCOL ${n}.id bigint PK\nASK ¿Qué más quieres?`));
-  await page.getByLabel('Manos libres').check();
+  const pedidos = await open(page, names.map((n) => `SAY Agrego la tabla ${n}.\nTABLE ${n}\nCOL ${n}.id bigint PK\nASK ¿Qué más quieres?`));
   await mic(page).click();
   const dialog = page.getByRole('dialog', { name: 'Antes de usar el micrófono' });
   await expect(dialog).toContainText('envían el audio a su propio servicio');
+  await expect(dialog).toContainText('queda abierto');
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-aviso-microfono.png` });
   await accept(page);
   await expect(status(page)).toHaveText('Escuchando');
   expect(await say(page, 'una tienda')).toBe('una tienda');
   expect(await say(page, 'una tienda online')).toBe('una tienda online');
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-escuchando.png` });
-
-  await expect(page.locator('[data-table="envio"]')).toBeVisible({ timeout: 40_000 });
+  for (const [i, phrase] of phrases.entries()) {
+    if (i > 0) await say(page, phrase);
+    await expect(page.locator(`[data-table="${names[i]}"]`)).toBeVisible({ timeout: 10_000 });
+    // A veces la persona espera a que la app termine y a veces la interrumpe.
+    if (i % 2) await expect.poll(async () => (await fake(page)).spoken.at(-1)).toBe('¿Qué más quieres?');
+  }
+  // Tiempo de sobra para que un eco mal filtrado se enviara solo.
+  await page.waitForTimeout(4000);
   expect(pedidos).toEqual(phrases);
-  await expect.poll(async () => (await fake(page)).spoken.length, { timeout: 8000 }).toBe(10);
-  const { spoken, overlaps } = await fake(page);
-  expect(spoken.slice(0, 3)).toEqual(['Agrego producto.', '¿Qué más quieres?', 'Agrego marca.']);
-  expect(overlaps).toBe(0);
+  await expect(page.getByLabel('Tu mensaje')).toHaveValue('');
+  await expect(closeMic(page)).toBeVisible();
+  const { echoes, sessions } = await fake(page);
+  expect(echoes.length).toBeGreaterThan(4);
+  expect(sessions).toBeGreaterThan(1);
 });
 
-test('hablar corta la voz; Esc la calla; el micrófono se suelta al terminar', async ({ page }, info) => {
-  await fakeVoice(page, ['', 'otra cosa']);
-  const pedidos = await open(page, ['SAY Una frase que nadie dejaría terminar, de lo larga que es.\nTABLE a\nASK ¿Y ahora?', 'SAY Otra frase, bastante más larga que la anterior.\nTABLE b']);
+test('hablar interrumpe a la app; Esc la calla; el micrófono sigue abierto hasta cerrarlo', async ({ page }, info) => {
+  await fakeVoice(page);
+  const pedidos = await open(page, ['SAY Una frase que nadie dejaría terminar, de lo larga que es.\nTABLE a', 'SAY Otra frase, bastante más larga que la anterior.\nTABLE b']);
   await page.keyboard.press('Space');
   await accept(page);
   await expect(status(page)).toHaveText('Escuchando');
   // El volumen real solo se mide en Chrome de escritorio.
   const streams = () => page.evaluate(() => (window as unknown as { fake: Fake }).fake.streams.map((s) => s.getTracks()[0]?.readyState));
-  if (info.project.name === 'escritorio') await expect.poll(streams).toEqual(['live']);
+  const measured = info.project.name === 'escritorio';
+  await expect.poll(streams).toEqual(measured ? ['live'] : []);
   await say(page, 'una tienda');
   await expect(status(page)).toHaveText('Hablando', { timeout: 15_000 });
-  if (info.project.name === 'escritorio') expect(await streams()).toEqual(['ended']);
-  else expect(await streams()).toEqual([]);
-  // Con manos libres apagado no vuelve a escuchar solo: aquí se interrumpe a la app.
-  await mic(page).click();
-  await expect(status(page)).toHaveText('Escuchando');
-  await expect.poll(() => pedidos).toEqual(['una tienda', 'otra cosa']);
-  await expect(status(page)).toHaveText('Hablando', { timeout: 15_000 });
   await page.screenshot({ path: `test-results/capturas/${info.project.name}-hablando.png` });
+  expect(await say(page, 'espera quiero otra cosa')).toBe('espera quiero otra cosa');
+  await expect(status(page)).toHaveText('Escuchando');
+  await expect.poll(() => pedidos).toEqual(['una tienda', 'espera quiero otra cosa']);
+  await expect(status(page)).toHaveText('Hablando', { timeout: 15_000 });
   await page.keyboard.press('Escape');
+  await expect(status(page)).toHaveText('Escuchando');
+  expect(await streams()).toEqual(measured ? ['live'] : []);
+  await closeMic(page).click();
   await expect(status(page)).toHaveText('Listo');
-  expect((await fake(page)).overlaps).toBe(0);
+  expect(await streams()).toEqual(measured ? ['ended'] : []);
+  expect(pedidos).toHaveLength(2);
 });
 
 test('Responder con voz se puede apagar y se recuerda', async ({ page }) => {
-  await fakeVoice(page, []);
+  await fakeVoice(page);
   await open(page, ['SAY Hola.', 'SAY Hola otra vez.']);
   await page.getByLabel('Responder con voz').uncheck();
   await page.reload();
@@ -209,8 +230,8 @@ test('Responder con voz se puede apagar y se recuerda', async ({ page }) => {
   expect((await fake(page)).spoken).toEqual([]);
 });
 
-test('sin permiso explica qué hacer; escribir cancela el dictado', async ({ page }) => {
-  await fakeVoice(page, [], 'not-allowed');
+test('sin permiso explica qué hacer', async ({ page }) => {
+  await fakeVoice(page, 'not-allowed');
   await open(page);
   await mic(page).click();
   await page.getByRole('button', { name: 'Seguir por escrito' }).click();
@@ -220,22 +241,21 @@ test('sin permiso explica qué hacer; escribir cancela el dictado', async ({ pag
   await expect(page.getByRole('alert')).toContainText('El micrófono no tiene permiso');
 });
 
-test('escribir durante el dictado lo cancela sin pisar el texto', async ({ page }) => {
-  await fakeVoice(page, ['']);
+test('corregir a mano lo dictado evita que se envíe solo, con el micrófono abierto', async ({ page }) => {
+  await fakeVoice(page);
   const pedidos = await open(page);
   await mic(page).click();
   await accept(page);
   await expect(status(page)).toHaveText('Escuchando');
   expect(await say(page, 'una tienda', 's')).toBe('una tiendas');
-  await expect(status(page)).toHaveText('Listo');
-  await say(page, 'una tienda grande');
   await page.waitForTimeout(2200);
   await expect(page.getByLabel('Tu mensaje')).toHaveValue('una tiendas');
+  await expect(closeMic(page)).toBeVisible();
   expect(pedidos).toEqual([]);
 });
 
 test('sin dictado oculta el micrófono, explica por qué y se puede escribir', async ({ page }, info) => {
-  await fakeVoice(page, []);
+  await fakeVoice(page);
   await page.addInitScript(() => {
     for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) Object.defineProperty(window, name, { value: undefined });
   });
@@ -249,7 +269,7 @@ test('sin dictado oculta el micrófono, explica por qué y se puede escribir', a
 });
 
 test('en Brave oculta el micrófono y recomienda otro navegador', async ({ page }) => {
-  await fakeVoice(page, []);
+  await fakeVoice(page);
   await page.addInitScript(() => Object.defineProperty(navigator, 'brave', { value: {} }));
   await open(page);
   await expect(mic(page)).toHaveCount(0);

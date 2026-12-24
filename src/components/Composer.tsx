@@ -8,7 +8,6 @@ export function Composer() {
   const draft = useApp((s) => s.draft);
   // Escribir durante la demostración no espera a que termine: Enviar abre la pantalla de la clave.
   const canStop = useApp((s) => s.busy && !(s.demo !== null && s.draft.trim()));
-  const busy = useApp((s) => s.busy);
   const canDictate = useVoice((s) => s.canDictate);
   const listening = useVoice((s) => s.dictation !== 'off');
   const { setDraft, stop } = useApp.getState();
@@ -16,7 +15,6 @@ export function Composer() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (canStop) stop();
-    else if (listening) voice.finish();
     else if (draft.trim()) sendDraft(draft);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -33,8 +31,8 @@ export function Composer() {
         placeholder={canDictate ? t.messagePlaceholder : t.messagePlaceholderTyped}
         value={draft}
         onChange={(e) => {
-          // Escribir manda: el dictado no debe pisar lo que se corrige a mano.
-          voice.cancel();
+          // Escribir manda: el dictado no debe pisar lo que se corrige a mano, ni enviarlo solo.
+          voice.typed();
           setDraft(e.target.value);
         }}
         onKeyDown={onKeyDown}
@@ -45,9 +43,8 @@ export function Composer() {
           type="button"
           aria-label={listening ? t.voice.finish : t.voice.talk}
           aria-pressed={listening}
-          disabled={busy}
           onClick={() => useVoice.getState().toggleMic()}
-          className={`grid h-15 w-15 shrink-0 place-items-center rounded-[14px] bg-coral text-ink enabled:hover:bg-[#ff8a77] disabled:opacity-40 ${
+          className={`grid h-15 w-15 shrink-0 place-items-center rounded-[14px] bg-coral text-ink hover:bg-[#ff8a77] ${
             listening ? 'outline-4 outline-coral/40' : ''
           }`}
         >

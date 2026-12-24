@@ -5,8 +5,8 @@ export type DictationError = 'not-allowed' | 'no-microphone' | 'service' | 'unkn
 export interface DictationHandlers {
   /** El micrófono ya está escuchando. */
   onOpen(): void;
-  /** Todo lo reconocido en esta sesión hasta ahora, incluido lo provisional. */
-  onText(text: string): void;
+  /** Todas las frases reconocidas en esta sesión, en orden. La última puede ser provisional. */
+  onText(phrases: readonly string[]): void;
   /** Se llama una sola vez, haya terminado por petición, por silencio o por error. */
   onEnd(error: DictationError | null): void;
 }

@@ -33,7 +33,8 @@ const notices: Record<NonNullable<VoiceState['notice']>, string> = {
   service: 'El servicio de dictado de tu navegador no responde. Prueba otra vez o sigue por escrito.',
   unknown: 'No se pudo usar el micrófono. Prueba otra vez o sigue por escrito.',
   'no-text': 'Tu navegador te oyó, pero no devolvió ningún texto. Prueba otra vez o sigue por escrito.',
-  silence: 'Dejé de escuchar porque no oí nada. Pulsa el micrófono para seguir.',
+  idle: 'Cerré el micrófono porque llevabas un rato sin hablar. Púlsalo para seguir.',
+  hidden: 'Cerré el micrófono porque cambiaste de pestaña. Púlsalo para seguir.',
 };
 
 /** Todos los textos de la interfaz. Otro idioma debe cumplir el tipo `Messages`. */
@@ -56,6 +57,9 @@ export const es = {
   statusListening: 'Escuchando',
   statusSpeaking: 'Hablando',
   hintOpening: 'Abriendo el micrófono',
+  hintOpen: 'Habla cuando quieras',
+  hintQueued: 'Lo envío al terminar este cambio',
+  hintInterrupt: 'Habla para interrumpir',
   hintListening: 'Haz una pausa y lo envío',
   hintSpeaking: 'Esc para callar la voz',
   hintSpeakingTouch: 'Toca el micrófono para interrumpir',
@@ -85,9 +89,8 @@ export const es = {
   },
   voice: {
     talk: 'Hablar',
-    finish: 'Terminar y enviar',
+    finish: 'Cerrar el micrófono',
     replies: 'Responder con voz',
-    handsFree: 'Manos libres',
     shortcut: 'Barra espaciadora para hablar',
     noDictationBrave: 'Brave no permite dictar. Escribe tus pedidos, o abre Entabla en Chrome o Edge para hablar.',
     noDictation: 'Este navegador no permite dictar. Escribe tus pedidos, o usa Chrome, Edge o Safari para hablar.',
@@ -98,6 +101,7 @@ export const es = {
     notices,
     consentTitle: 'Antes de usar el micrófono',
     consentText: 'Tu navegador convierte la voz en texto. Algunos, como Chrome, envían el audio a su propio servicio para hacerlo.',
+    consentOpen: 'El micrófono queda abierto durante la conversación, hasta que lo pulses otra vez o cambies de pestaña.',
     consentLocal: 'Entabla no graba ni recibe el audio: solo usa el texto, que se envía a Claude.',
     consentYes: 'Usar el micrófono',
     consentNo: 'Seguir por escrito',

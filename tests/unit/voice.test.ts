@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BLANK_MS, createVoice, PAUSE_MS, SILENCE_MS, TAIL_MS, type VoiceDeps, type VoiceState } from '../../src/voice/controller';
+import {
+  BLANK_MS,
+  createVoice,
+  ECHO_MS,
+  IDLE_MS,
+  LATE_ECHO_MS,
+  PAUSE_MS,
+  TAIL_MS,
+  type VoiceDeps,
+  type VoiceState,
+} from '../../src/voice/controller';
+import { type EchoMoment, findSpeech } from '../../src/voice/echo';
 import type { DictationHandlers } from '../../src/voice/types';
 import { dictationLanguage } from '../../src/voice/webInput';
 
@@ -11,7 +22,10 @@ function setup(options: Partial<VoiceDeps> = {}) {
   let changed: (speaking: boolean) => void = () => undefined;
   const app = { draft: '', busy: false, state: null as VoiceState | null, sent: [] as string[], spoken: [] as string[] };
   const output = {
-    speak: (text: string) => (app.spoken.push(text), changed(true)),
+    speak: (text: string) => {
+      app.spoken.push(text);
+      changed(true);
+    },
     cancel: vi.fn(() => changed(false)),
     onChange: (listener: typeof changed) => (changed = listener),
   };
@@ -29,9 +43,11 @@ function setup(options: Partial<VoiceDeps> = {}) {
     onState: (state) => (app.state = state),
     getDraft: () => app.draft,
     setDraft: (text) => (app.draft = text),
-    send: (text) => app.sent.push(text),
+    send: (text) => {
+      app.sent.push(text);
+      app.draft = '';
+    },
     isBusy: () => app.busy,
-    mayListenAgain: () => true,
     ...options,
   });
   const mic = () => mics.at(-1) as (typeof mics)[number];
@@ -45,102 +61,182 @@ it('pide siempre un español con país, porque Edge rechaza `es` y `es-419`', ()
   expect(dictationLanguage(['en-US'])).toBe('es-ES');
 });
 
-describe('dictado', () => {
-  it('muestra lo parcial y envía solo tras una pausa sin texto nuevo', () => {
-    const { voice, app, mic, meter } = setup();
+/** Abre el micrófono y deja la conversación lista. */
+function talking() {
+  const s = setup();
+  s.voice.toggle();
+  s.mic().onOpen();
+  const pause = () => vi.advanceTimersByTime(PAUSE_MS);
+  return { ...s, pause };
+}
+
+describe('conversación con el micrófono abierto', () => {
+  it('cada pausa envía un mensaje y el micrófono sigue abierto', () => {
+    const { voice, app, mics, mic, pause, meter } = talking();
     app.draft = 'Hola,';
-    voice.toggle();
-    expect(app.state?.dictation).toBe('opening');
-    mic().onOpen();
-    expect(app.state?.dictation).toBe('on');
-    expect(meter.start).toHaveBeenCalled();
-    mic().onText('una tienda');
-    expect(app.draft).toBe('Hola, una tienda');
+    mic().onText(['una tienda']);
+    expect(app).toMatchObject({ draft: 'Hola, una tienda', state: { hearing: true } });
     vi.advanceTimersByTime(PAUSE_MS - 100);
-    mic().onText('una tienda online');
+    mic().onText(['una tienda online']);
     vi.advanceTimersByTime(PAUSE_MS - 100);
-    // Repetir el mismo texto no cuenta como hablar.
-    mic().onText('una tienda online');
-    expect(mic().stop).not.toHaveBeenCalled();
+    // Pulir la frase no cuenta como seguir hablando.
+    mic().onText(['Una tienda online.']);
     vi.advanceTimersByTime(100);
-    expect(mic().stop).toHaveBeenCalledOnce();
-    mic().onText('una tienda en línea');
-    mic().onEnd(null);
-    expect(app.sent).toEqual(['Hola, una tienda en línea']);
-    expect(app.state?.dictation).toBe('off');
-    expect(meter.stop).toHaveBeenCalled();
-    vi.advanceTimersByTime(SILENCE_MS);
-    expect(app.sent).toHaveLength(1);
+    expect(app.sent).toEqual(['Hola, Una tienda online.']);
+    voice.turnStarted();
+    voice.turnEnded();
+    mic().onText(['Una tienda online.', 'con marcas']);
+    pause();
+    expect(app.sent.slice(1)).toEqual(['con marcas']);
+    expect(app.state).toMatchObject({ dictation: 'on', hearing: false });
+    expect(mics).toHaveLength(1);
+    expect(meter.stop).not.toHaveBeenCalled();
   });
 
-  it('envía aunque el navegador nunca avise del final', () => {
-    const { voice, app, mic } = setup();
-    voice.toggle();
-    mic().onOpen();
-    mic().onText('hola');
-    voice.toggle();
-    vi.advanceTimersByTime(1000);
-    expect(app.sent).toEqual(['hola']);
-    mic().onText('tarde');
-    mic().onEnd(null);
-    expect(app.sent).toEqual(['hola']);
-    expect(app.draft).toBe('hola');
+  it('si la frase enviada sigue creciendo, solo lo nuevo es otro mensaje', () => {
+    const { app, mic, pause } = talking();
+    mic().onText(['quiero una tienda']);
+    pause();
+    mic().onText(['Quiero una tienda.']);
+    pause();
+    mic().onText(['Quiero una tienda con pagos']);
+    pause();
+    expect(app.sent).toEqual(['quiero una tienda', 'con pagos']);
   });
 
-  it('sigue escuchando si el navegador se cansa del silencio, pero no para siempre', () => {
-    const { voice, app, mics, mic } = setup();
-    voice.toggle();
-    mic().onOpen();
+  it('lo dicho mientras Claude trabaja se envía al terminar', () => {
+    const { voice, app, mic, pause } = talking();
+    app.busy = true;
+    voice.turnStarted();
+    mic().onText(['y también cupones']);
+    pause();
+    voice.speak('Listo, ya dibujé todo');
+    expect(app).toMatchObject({ sent: [], spoken: [], state: { hearing: true } });
+    app.busy = false;
+    voice.turnEnded();
+    expect(app.sent).toEqual(['y también cupones']);
+  });
+
+  it('no envía a mitad de frase aunque el turno termine', () => {
+    const { voice, app, mic, pause } = talking();
+    app.busy = true;
+    mic().onText(['agrega']);
+    app.busy = false;
+    voice.turnEnded();
+    expect(app.sent).toEqual([]);
+    mic().onText(['agrega cupones']);
+    pause();
+    expect(app.sent).toEqual(['agrega cupones']);
+  });
+
+  it('si el navegador corta el dictado, lo reabre sin perder lo dicho', () => {
+    const { app, mics, mic, pause } = talking();
+    mic().onText(['quiero una']);
     mic().onEnd(null);
     vi.advanceTimersByTime(300);
     expect(mics).toHaveLength(2);
-    vi.advanceTimersByTime(SILENCE_MS);
-    expect(app.state).toMatchObject({ dictation: 'off', notice: 'silence' });
-    expect(mic().abort).toHaveBeenCalled();
-    expect(app.sent).toEqual([]);
+    mic().onText(['tienda']);
+    expect(app.draft).toBe('quiero una tienda');
+    pause();
+    expect(app.sent).toEqual(['quiero una tienda']);
   });
 
-  it('explica los errores, y cancelar conserva lo dictado sin enviarlo', () => {
-    const { voice, app, mics, mic } = setup();
-    voice.toggle();
-    mic().onEnd('not-allowed');
-    expect(app.state).toMatchObject({ dictation: 'off', notice: 'not-allowed' });
-    vi.advanceTimersByTime(SILENCE_MS);
-    expect(mics).toHaveLength(1);
-    voice.toggle();
-    expect(app.state?.notice).toBeNull();
-    mic().onOpen();
-    mic().onText('hola');
-    voice.cancel();
-    vi.advanceTimersByTime(SILENCE_MS);
-    expect(app).toMatchObject({ sent: [], draft: 'hola' });
+  it('aguanta un fallo suelto del servicio, pero no tres seguidos', () => {
+    const { app, mic } = talking();
+    mic().onText(['hola']);
+    for (let i = 0; i < 2; i++) {
+      mic().onEnd('service');
+      vi.advanceTimersByTime(1000);
+      expect(app.state?.dictation).toBe('on');
+    }
+    mic().onEnd('service');
+    expect(app.state).toMatchObject({ dictation: 'off', notice: 'service' });
   });
 
-  it('avisa si el navegador oye pero responde vacío, y no molesta si después llega texto', () => {
-    const { voice, app, mic } = setup();
+  it('pulsar el micrófono lo cierra y envía lo que estuviera a medias', () => {
+    const { voice, app, mic, meter } = talking();
+    mic().onText(['hola']);
     voice.toggle();
-    mic().onOpen();
-    mic().onText('');
-    vi.advanceTimersByTime(BLANK_MS);
-    expect(app.state).toMatchObject({ dictation: 'off', notice: 'no-text' });
-    voice.toggle();
-    mic().onOpen();
-    mic().onText('');
-    mic().onText('hola');
-    vi.advanceTimersByTime(BLANK_MS);
+    expect(mic().stop).toHaveBeenCalled();
+    mic().onText(['hola Claude']);
     mic().onEnd(null);
-    expect(app).toMatchObject({ sent: ['hola'], state: { notice: null } });
+    expect(app).toMatchObject({ sent: ['hola Claude'], state: { dictation: 'off' } });
+    expect(meter.stop).toHaveBeenCalled();
+    voice.toggle();
+    mic().onOpen();
+    voice.toggle();
+    expect(app).toMatchObject({ sent: ['hola Claude'], state: { dictation: 'off' } });
   });
 
-  it('no abre el micrófono durante un turno', () => {
-    const { voice, app, mics } = setup();
-    app.busy = true;
-    voice.toggle();
-    expect(mics).toHaveLength(0);
+  it('escribir a mano evita el envío automático', () => {
+    const { voice, app, mic, pause } = talking();
+    mic().onText(['una tienda']);
+    voice.typed();
+    app.draft = 'una tiendas';
+    pause();
+    expect(app.sent).toEqual([]);
+    mic().onText(['una tienda', 'con pagos']);
+    expect(app.draft).toBe('una tiendas con pagos');
+  });
+
+  it('explica por qué se cerró: permiso, silencio largo o respuestas vacías', () => {
+    const denied = setup();
+    denied.voice.toggle();
+    denied.mic().onEnd('not-allowed');
+    const idle = talking();
+    vi.advanceTimersByTime(IDLE_MS);
+    const blank = talking();
+    blank.mic().onText(['']);
+    vi.advanceTimersByTime(BLANK_MS);
+    expect([denied, idle, blank].map((s) => [s.app.state?.dictation, s.app.state?.notice])).toEqual([
+      ['off', 'not-allowed'],
+      ['off', 'idle'],
+      ['off', 'no-text'],
+    ]);
   });
 });
 
-describe('la app no se escucha a sí misma', () => {
+describe('la app no se transcribe a sí misma', () => {
+  it('descarta su propia voz y deja pasar a quien la interrumpe', () => {
+    const { voice, app, output, mic, pause } = talking();
+    voice.turnStarted();
+    output.cancel.mockClear();
+    voice.speak('Agrego la tabla producto con su precio.');
+    mic().onText(['agrego la']);
+    mic().onText(['agregó la tabla productos con su']);
+    pause();
+    expect(app).toMatchObject({ sent: [], draft: '', state: { hearing: false, speaking: true } });
+    expect(output.cancel).not.toHaveBeenCalled();
+    mic().onText(['agregó la tabla productos con su espera mejor clientes']);
+    expect(output.cancel).toHaveBeenCalled();
+    expect(app).toMatchObject({ draft: 'espera mejor clientes', state: { hearing: true, speaking: false } });
+    pause();
+    expect(app.sent).toEqual(['espera mejor clientes']);
+  });
+
+  it('una transcripción que llega tarde también se descarta, pero contestar con sus palabras no', () => {
+    const { voice, app, mic, pause, endSpeech } = talking();
+    voice.speak('¿Quieres que agregue la tabla de pagos?');
+    endSpeech();
+    vi.advanceTimersByTime(ECHO_MS + 300);
+    mic().onText(['quieres que agregue la tabla de pagos']);
+    pause();
+    expect(app.sent).toEqual([]);
+    mic().onText(['quieres que agregue la tabla de pagos', 'agrega la tabla']);
+    pause();
+    expect(app.sent).toEqual(['agrega la tabla']);
+  });
+
+  it('pasado el tiempo del eco no filtra nada', () => {
+    const { voice, app, mic, pause, endSpeech } = talking();
+    voice.speak('Agrego clientes.');
+    endSpeech();
+    vi.advanceTimersByTime(LATE_ECHO_MS);
+    mic().onText(['agrego clientes']);
+    pause();
+    expect(app.sent).toEqual(['agrego clientes']);
+  });
+
   it('abrir el micrófono calla la voz y espera a que se apague', () => {
     const { voice, app, mics, output } = setup();
     voice.speak('Listo, ya está');
@@ -152,55 +248,42 @@ describe('la app no se escucha a sí misma', () => {
     vi.advanceTimersByTime(1);
     expect(mics).toHaveLength(1);
   });
-
-  it('con el micrófono abierto no habla', () => {
-    const { voice, app } = setup();
-    voice.toggle();
-    voice.speak('hola');
-    expect(app.spoken).toEqual([]);
-  });
-
-  it('empezar un turno cierra el micrófono', () => {
-    const { voice, app, mic } = setup();
-    voice.toggle();
-    voice.turnStarted();
-    expect(mic().abort).toHaveBeenCalled();
-    expect(app.state?.dictation).toBe('off');
-  });
 });
 
-describe('manos libres', () => {
-  it('vuelve a escuchar cuando terminan el turno y la voz, en cualquier orden', () => {
-    const { voice, mics, endSpeech } = setup();
-    voice.turnStarted();
-    voice.speak('a');
-    voice.turnEnded(true);
-    vi.advanceTimersByTime(5000);
-    expect(mics).toHaveLength(0);
-    endSpeech();
-    vi.advanceTimersByTime(TAIL_MS);
-    expect(mics).toHaveLength(1);
-    voice.cancel();
+describe('separar el eco de la persona', () => {
+  const app = ['Agrego producto y categoría para la tienda.', '¿Un cliente puede tener varias direcciones de envío?'];
+  const user = (heard: string, moment: EchoMoment = 'during') => {
+    const words = heard.split(' ');
+    const from = findSpeech(words, app, moment);
+    return from === null ? null : words.slice(from).join(' ');
+  };
 
-    voice.turnStarted();
-    voice.speak('b');
-    endSpeech();
-    vi.advanceTimersByTime(5000);
-    expect(mics).toHaveLength(1);
-    voice.turnEnded(true);
-    vi.advanceTimersByTime(TAIL_MS);
-    expect(mics).toHaveLength(2);
-  });
+  it.each([
+    'agrego',
+    'a negro',
+    'a negro producto',
+    'agrego producto y categorías para la tienda',
+    'agregó productos y categoría para tienda un cliente',
+    'un cliente puede tener varias direcciones de envió',
+    'cliente puede tener varias direcciones',
+    'varias direcciones del envío',
+  ])('eco: «%s»', (heard) => expect(user(heard)).toBeNull());
 
-  it('no se reabre apagado, tras un error ni si la persona lo cancela', () => {
-    const off = setup({ mayListenAgain: () => false });
-    off.voice.turnEnded(true);
-    const failed = setup();
-    failed.voice.turnEnded(false);
-    const cancelled = setup();
-    cancelled.voice.turnEnded(true);
-    cancelled.voice.cancel();
-    vi.advanceTimersByTime(5000);
-    expect([off, failed, cancelled].map((s) => s.mics.length)).toEqual([0, 0, 0]);
+  it.each([
+    ['no', 'no'],
+    ['sí', 'sí'],
+    ['espera', 'espera'],
+    ['mejor quita eso', 'mejor quita eso'],
+    ['agrega marcas y logos', 'agrega marcas y logos'],
+    ['el cliente no tiene direcciones', 'el cliente no tiene direcciones'],
+    ['agrego producto y categoría no espera falta marca', 'no espera falta marca'],
+    ['quiero que borres todo lo que hiciste', 'quiero que borres todo lo que hiciste'],
+  ])('persona mientras la app habla: «%s»', (heard, expected) => expect(user(heard)).toBe(expected));
+
+  it('justo después de callarse basta una palabra', () => {
+    expect(user('muchas', 'tail')).toBe('muchas');
+    expect(user('sí claro', 'tail')).toBe('sí claro');
+    expect(user('envío', 'tail')).toBeNull();
+    expect(user('varias direcciones', 'late')).toBe('varias direcciones');
   });
 });

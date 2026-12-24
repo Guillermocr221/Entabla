@@ -54,8 +54,7 @@ export function createWebSpeechInput(): SpeechInput | null {
       recognition.interimResults = true;
       recognition.onstart = onOpen;
       recognition.onresult = ({ results }) => {
-        const parts = Array.from(results, (r) => r[0]?.transcript.trim() ?? '');
-        onText(parts.filter(Boolean).join(' '));
+        onText(Array.from(results, (r) => r[0]?.transcript.trim() ?? ''));
       };
       recognition.onerror = (e) => (error = errorOf(e.error));
       recognition.onend = end;

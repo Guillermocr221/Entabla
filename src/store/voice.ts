@@ -11,9 +11,8 @@ const NAME = 'entabla:voz';
 interface Preferences {
   /** Leer las respuestas en voz alta. */
   readonly replies: boolean;
-  readonly handsFree: boolean;
-  /** Ya leyó que el navegador puede enviar el audio a su propio servicio. */
-  readonly informed: boolean;
+  /** Ya leyó que el micrófono queda abierto y que el navegador puede enviar el audio a su propio servicio. */
+  readonly openMic: boolean;
 }
 
 interface VoiceStore extends VoiceState, Preferences {
@@ -26,7 +25,6 @@ interface VoiceStore extends VoiceState, Preferences {
   /** Respuesta al aviso previo al primer uso del micrófono. */
   answerConsent(accepted: boolean): void;
   setReplies(on: boolean): void;
-  setHandsFree(on: boolean): void;
 }
 
 const input = createWebSpeechInput();
@@ -40,21 +38,22 @@ function loadPreferences(): Preferences {
   } catch {
     // Sin almacenamiento o con datos dañados se usan los valores iniciales.
   }
-  return { replies: saved?.replies !== false, handsFree: saved?.handsFree === true, informed: saved?.informed === true };
+  return { replies: saved?.replies !== false, openMic: saved?.openMic === true };
 }
 
 export const useVoice = create<VoiceStore>()((set, get) => {
   const prefer = (change: Partial<Preferences>) => {
     set(change);
-    const { replies, handsFree, informed } = get();
+    const { replies, openMic } = get();
     try {
-      localStorage.setItem(NAME, JSON.stringify({ replies, handsFree, informed }));
+      localStorage.setItem(NAME, JSON.stringify({ replies, openMic }));
     } catch {
       // La preferencia dura hasta recargar.
     }
   };
   return {
     dictation: 'off',
+    hearing: false,
     speaking: false,
     notice: null,
     ...loadPreferences(),
@@ -63,23 +62,23 @@ export const useVoice = create<VoiceStore>()((set, get) => {
     askingConsent: false,
 
     toggleMic() {
-      if (!input || useApp.getState().busy) return;
+      if (!input) return;
+      if (get().dictation !== 'off') voice.toggle();
       // Sin clave no habría a quién enviarle lo dictado.
-      if (!useSettings.getState().hasKey) useSettings.getState().setOpen(true);
-      else if (!get().informed) set({ askingConsent: true });
+      else if (!useSettings.getState().hasKey) useSettings.getState().setOpen(true);
+      else if (!get().openMic) set({ askingConsent: true });
       else voice.toggle();
     },
     answerConsent(accepted) {
       set({ askingConsent: false });
       if (!accepted) return;
-      prefer({ informed: true });
+      prefer({ openMic: true });
       voice.toggle();
     },
     setReplies(replies) {
       prefer({ replies });
       if (!replies) voice.silence();
     },
-    setHandsFree: (handsFree) => prefer({ handsFree }),
   };
 });
 
@@ -92,25 +91,27 @@ export const voice = createVoice({
   setDraft: (draft) => useApp.getState().setDraft(draft),
   send: sendDraft,
   isBusy: () => useApp.getState().busy,
-  mayListenAgain: () => {
-    const { handsFree, informed } = useVoice.getState();
-    const { hasKey, open } = useSettings.getState();
-    return handsFree && informed && hasKey && !open && useApp.getState().demo === null && document.visibilityState === 'visible';
-  },
 });
 
-/** Une la voz con la conversación: lee lo que dice Claude y escucha de nuevo en manos libres. */
+/** Une la voz con la conversación: lee lo que dice Claude y envía lo que se dijo mientras trabajaba. */
 export function startVoice(): void {
   output?.onVoices(() => useVoice.setState({ output: outputState() }));
+  // Lo que se hable en otra pestaña, o al poner la clave, no es para Claude.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') voice.cancel('hidden');
+  });
+  useSettings.subscribe((s, before) => {
+    if (s.open && !before.open) voice.cancel();
+  });
   useApp.subscribe((s, before) => {
     if (s.busy && !before.busy) voice.turnStarted();
     if (s.lastSpeech && s.lastSpeech !== before.lastSpeech && useVoice.getState().replies) voice.speak(s.lastSpeech.text);
     // Al salir de la demostración, su voz no debe seguir.
     if (s.demo === null && before.demo !== null) voice.silence();
     if (!s.busy && before.busy) {
-      const last = s.messages.at(-1)?.kind;
-      if (last === 'stopped') voice.silence();
-      voice.turnEnded(last !== 'stopped' && last !== 'error');
+      if (s.messages.at(-1)?.kind === 'stopped') voice.silence();
+      // Después de que el turno termine de guardarse.
+      setTimeout(() => voice.turnEnded());
     }
   });
 }

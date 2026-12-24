@@ -26,6 +26,7 @@ export function MicConsent() {
           {t.voice.consentTitle}
         </h2>
         <p>{t.voice.consentText}</p>
+        <p>{t.voice.consentOpen}</p>
         <p>{t.voice.consentLocal}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => answerConsent(false)} className="min-h-11 rounded-[10px] px-4 hover:bg-canvas/10 focus-visible:outline-key">

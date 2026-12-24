@@ -4,8 +4,10 @@ import { isBrave } from '../voice/webInput';
 
 /** Ajustes de voz a la vista y avisos del micrófono. */
 export function VoiceBar() {
-  const { canDictate, output, replies, handsFree, notice } = useVoice();
-  const { setReplies, setHandsFree } = useVoice.getState();
+  const { canDictate, output, replies, notice } = useVoice();
+  const { setReplies } = useVoice.getState();
+  /** Se cerró solo: es un aviso, no un error. */
+  const closed = notice === 'idle' || notice === 'hidden';
   const problem = notice
     ? t.voice.notices[notice]
     : !canDictate
@@ -19,13 +21,12 @@ export function VoiceBar() {
   return (
     <div className="shrink-0 text-[13px] text-muted max-wide:col-span-2">
       {problem && (
-        <p role={notice && notice !== 'silence' ? 'alert' : undefined} className={notice && notice !== 'silence' ? 'text-[#ffb3a6]' : ''}>
+        <p role={notice && !closed ? 'alert' : undefined} className={notice && !closed ? 'text-[#ffb3a6]' : ''}>
           {problem}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4">
         {output === 'ready' && <Toggle label={t.voice.replies} checked={replies} onChange={setReplies} />}
-        {canDictate && <Toggle label={t.voice.handsFree} checked={handsFree} onChange={setHandsFree} />}
       </div>
     </div>
   );
