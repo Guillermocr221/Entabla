@@ -1,0 +1,20 @@
+name: Idea / Feature request
+description: Una mejora, un formato de exportación, otro proveedor… / An improvement, an export format, another provider…
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: ¿Qué quieres lograr? / What are you trying to do?
+      description: Cuenta el problema antes que la solución. / Tell us the problem before the solution.
+    validations: { required: true }
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: ¿Cómo lo imaginas? / How do you imagine it?
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: ¿Te gustaría hacerlo? / Would you like to build it?
+      options:
+        - label: Sí, puedo enviar un pull request. / Yes, I can open a pull request.
