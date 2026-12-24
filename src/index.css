@@ -43,10 +43,12 @@
   body { overflow: hidden; background: var(--color-canvas); color: #fff; font-family: var(--font-sans); color-scheme: dark; }
   button { cursor: pointer; }
   button:disabled { cursor: default; }
-  .react-flow__attribution { background: none; font-size: 11px; }
-  .react-flow__attribution a { color: var(--color-muted); }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 }
+
+/* Fuera de las capas: los estilos de React Flow no usan ninguna y ganarían. */
+.react-flow .react-flow__attribution { background: none; font-size: 11px; }
+.react-flow .react-flow__attribution a { color: var(--color-muted); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
