@@ -15,6 +15,7 @@ import type { Size } from './geometry';
 import { RefEdge, type RefEdgeType } from './RefEdge';
 import { type TableData, TableNode, type TableNodeType } from './TableNode';
 import { useAnimatedPositions } from './useAnimatedPositions';
+import { setLocator } from './locator';
 
 const nodeTypes = { table: TableNode };
 const edgeTypes = { ref: RefEdge };
@@ -30,13 +31,26 @@ function Canvas() {
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box);
   const targets = useMemo(() => layout(schema, pins), [schema, pins]);
-  const { positions, hold, release, move } = useAnimatedPositions({
+  const { positions, hold, release, move, positionOf } = useAnimatedPositions({
     tables: schema.tables,
     targets,
     size,
     focus,
     autoFrame,
   });
+
+  const { getViewport } = useReactFlow();
+  useEffect(() => {
+    // La nube pregunta en cada fotograma, fuera del render: posición de la tabla más desplazamiento y zoom del lienzo.
+    setLocator((name) => {
+      const at = positionOf(name);
+      const origin = box.current?.getBoundingClientRect();
+      if (!at || !origin) return null;
+      const { x, y, zoom } = getViewport();
+      return { x: origin.left + x + at.x * zoom, y: origin.top + y + at.y * zoom, zoom };
+    });
+    return () => setLocator(() => null);
+  }, [positionOf, getViewport]);
 
   const data = useMemo(() => tableData(schema, highlights), [schema, highlights]);
   const edges = useMemo(() => refEdges(schema, highlights), [schema, highlights]);

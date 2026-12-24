@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConversationPanel } from './components/ConversationPanel';
 import { Diagram } from './components/diagram/Diagram';
 import { ExportPanel } from './components/ExportPanel';
+import { SettingsDialog } from './components/SettingsDialog';
 import { Toolbar } from './components/Toolbar';
 import { DevPanel } from './dev/DevPanel';
 import { useApp } from './store';
@@ -19,6 +20,7 @@ export function App() {
         <Diagram />
         {exportOpen && <ExportPanel onClose={closeExport} />}
       </div>
+      <SettingsDialog />
     </div>
   );
 }

@@ -4,7 +4,7 @@ export interface Recording {
   readonly text: string;
 }
 
-const clinic = `SAY Empiezo por los dueños y sus mascotas, y luego conecto las citas con el veterinario.
+export const clinic = `SAY Empiezo por los dueños y sus mascotas, y luego conecto las citas con el veterinario.
 TABLE propietario
 COL propietario.id bigint PK
 COL propietario.nombre varchar(120) NN

@@ -1,6 +1,30 @@
+import type { ModelId } from '../ai/models';
+import type { ModelErrorCode } from '../ai/provider';
 import type { Warning } from '../engine/exporters';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const models: Record<ModelId, { name: string; hint: string }> = {
+  'claude-sonnet-5-6': { name: 'Sonnet 5.6', hint: 'equilibrado' },
+  'claude-opus-5-6': { name: 'Opus 5.6', hint: 'diseños difíciles' },
+  'claude-haiku-5-5': { name: 'Haiku 5.5', hint: 'respuesta más rápida' },
+};
+
+const errors: Record<ModelErrorCode | 'key-in-message', string> = {
+  'invalid-key': 'Claude no aceptó la clave. Puede estar mal copiada, vencida o borrada, o tu organización no permite usarla desde el navegador.',
+  forbidden: 'Tu clave no tiene permiso para usar este modelo. Elige otro en Ajustes o revisa la clave en la consola de Claude.',
+  'no-credit': 'Tu cuenta de la API no tiene saldo. Recárgala en la consola de Claude y vuelve a enviarlo.',
+  'rate-limit': 'Llegaste al límite de uso de la API. Espera un momento y vuelve a enviarlo.',
+  'spend-limit': 'Tu cuenta llegó a su límite de gasto. Revísalo en la consola de Claude.',
+  rejected: 'La API rechazó el pedido. Suele pasar cuando se acaba el saldo o la clave llega a su límite de gasto. Revísalo en la consola de Claude.',
+  overloaded: 'Claude está saturado o con problemas. Espera unos segundos y vuelve a enviarlo.',
+  network: 'Se perdió la conexión con Claude. Revisa tu internet y vuelve a enviarlo.',
+  'cut-off': 'La respuesta se cortó por ser muy larga. Pide menos cambios por turno.',
+  refused: 'Claude no quiso responder a eso. Prueba con otras palabras.',
+  unreadable: 'Claude respondió algo que la app no pudo dibujar. Vuelve a enviarlo o cambia las palabras.',
+  unknown: 'Algo falló al hablar con Claude. Vuelve a enviarlo.',
+  'key-in-message': 'Eso parece tu clave de la API, así que no se envió. Ponla en Ajustes, no en el mensaje.',
+};
 
 /** Todos los textos de la interfaz. Otro idioma debe cumplir el tipo `Messages`. */
 export const es = {
@@ -17,8 +41,52 @@ export const es = {
   diagram: 'Diagrama de tablas y relaciones',
   conversation: 'Conversación',
   statusIdle: 'Listo',
+  statusThinking: 'Pensando',
   statusDrawing: 'Dibujando',
-  emptyConversation: 'Aquí aparecerá lo que Claude vaya diciendo.',
+  hintEmpty: 'Cuéntame qué quieres modelar',
+  hintNext: '¿Qué cambiamos?',
+  hintThinking: 'Leyendo el pedido',
+  hintDrawing: 'Los cambios aparecen en el diagrama',
+  message: 'Tu mensaje',
+  messagePlaceholder: 'Escribe qué quieres modelar o cambiar',
+  send: 'Enviar',
+  stop: 'Parar',
+  stopped: 'Detuviste la respuesta.',
+  suggestions: [
+    'Una tienda online con pedidos y pagos',
+    'Un sistema de reservas para un hotel',
+    'Un curso en línea con alumnos y lecciones',
+  ],
+  errors,
+  models,
+  demo: {
+    title: 'Demostración grabada',
+    text: 'Estas respuestas son grabadas: Claude no está conectado.',
+    next: 'Siguiente turno',
+    again: 'Repetir',
+    connect: 'Usar mi clave',
+  },
+  noKey: 'Falta tu clave de Claude para seguir conversando.',
+  settings: 'Ajustes',
+  key: {
+    title: 'Tu clave de Claude',
+    intro: 'Entabla es gratis y no tiene servidor. Usa tu propia clave de la API, y cada turno consume saldo de tu cuenta.',
+    advice: 'Crea una clave exclusiva para Entabla, en un espacio de trabajo con límite de gasto.',
+    console: 'Crear una clave en la consola de Claude',
+    label: 'Clave de la API',
+    invalid: 'Esa clave no tiene el formato esperado. Empieza con «sk-ant-».',
+    remember: 'Guardarla en este equipo',
+    rememberHint: 'Si no lo marcas, se borra al cerrar la pestaña. No lo marques en un equipo compartido.',
+    privacy: 'La clave y tus mensajes van directo de tu navegador a la API de Claude.',
+    connect: 'Conectar',
+    connectedTab: 'Clave conectada. Se borra al cerrar esta pestaña.',
+    connectedDevice: 'Clave conectada y guardada en este equipo.',
+    forget: 'Borrar la clave',
+  },
+  model: 'Modelo',
+  tokens: 'Tokens de esta sesión',
+  tokenCount: (input: number, output: number) =>
+    `${input.toLocaleString('es')} de entrada, ${output.toLocaleString('es')} de salida`,
   emptyCanvas: 'Lienzo en blanco',
   summary: (tables: number, refs: number) =>
     `${plural(tables, 'tabla', 'tablas')}, ${plural(refs, 'relación', 'relaciones')}`,

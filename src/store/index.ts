@@ -1,11 +1,17 @@
 import { create } from 'zustand';
+import { annotate, buildRequest, type Turn, type TurnNote } from '../ai/conversation';
+import { ModelError, type ModelErrorCode, type ModelProvider, type Usage } from '../ai/provider';
+import { recordedProvider } from '../ai/recorded';
 import { emptyHistory, type History, record, redo, undo } from '../engine/history';
-import { interpret, type Speech } from '../engine/interpreter';
+import { interpret } from '../engine/interpreter';
 import type { Point, Positions } from '../engine/layout';
 import { createLineSplitter } from '../engine/lines';
 import { createQueue } from '../engine/queue';
 import { type Change, EMPTY_SCHEMA, findTable, sameSchema, type Schema } from '../engine/types';
+import { DEMO } from '../recordings/demo';
+import { containsKey } from './key';
 import { reducedMotion } from './motion';
+import type { Project } from './project';
 
 /** Lo que guarda cada paso de deshacer. */
 interface Snapshot {
@@ -13,22 +19,46 @@ interface Snapshot {
   readonly pins: Positions;
 }
 
-export interface Message extends Speech {
-  readonly id: number;
-}
+export type Message = { readonly id: number } & (
+  | { readonly kind: 'user' | 'say' | 'ask'; readonly text: string }
+  | { readonly kind: 'error'; readonly code: ModelErrorCode | 'key-in-message' }
+  | { readonly kind: 'stopped' }
+);
+
+/** Lo que muestra la nube. `listen` y `speak` llegan con la voz, en la fase 3. */
+export type Phase = 'idle' | 'think' | 'draw';
 
 export interface AppState extends Snapshot {
   readonly history: History<Snapshot>;
   /** Cambios del último turno: `tabla` o `tabla.columna`. */
   readonly highlights: ReadonlySet<string>;
   readonly messages: readonly Message[];
+  /** Turnos que se envían a Claude como historial. */
+  readonly turns: readonly Turn[];
+  readonly draft: string;
+  /** Tokens gastados desde que se abrió la página. */
+  readonly usage: Usage;
   readonly busy: boolean;
+  readonly phase: Phase;
+  /** Cambios del último comando, para que la nube vuele hacia ellos. */
+  readonly lastChanges: readonly Change[];
+  /** Turnos vistos de la demostración, o `null` si no se está mostrando. */
+  readonly demo: number | null;
   /** El encuadre sigue al dibujo hasta que la persona mueve el lienzo. */
   readonly autoFrame: boolean;
   /** Tabla que se está dibujando, para seguirla si el diagrama no cabe. */
   readonly focus: string | null;
 
+  send(text: string, provider: ModelProvider): Promise<void>;
+  /** Corta la llamada y el dibujo. Lo que ya se dibujó se queda. */
+  stop(): void;
+  setDraft(draft: string): void;
+  /** Reproduce una respuesta grabada sin conversación. Solo para desarrollo. */
   playTurn(text: string): Promise<void>;
+  /** Muestra el siguiente turno grabado; al terminar, vuelve a empezar. */
+  playDemo(): Promise<void>;
+  leaveDemo(): Promise<void>;
+  open(project: Project): void;
   undo(): void;
   redo(): void;
   clear(): void;
@@ -40,15 +70,124 @@ export interface AppState extends Snapshot {
 
 const NO_HIGHLIGHTS: ReadonlySet<string> = new Set();
 
+/** Pausa de la demostración antes de dibujar, para que se vea la nube pensando. */
+const DEMO_THINK_MS = 1400;
+
+const BLANK = {
+  schema: EMPTY_SCHEMA,
+  pins: {},
+  history: emptyHistory<Snapshot>(),
+  highlights: NO_HIGHLIGHTS,
+  messages: [],
+  turns: [],
+  lastChanges: [],
+  autoFrame: true,
+  focus: null,
+} satisfies Partial<AppState>;
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, reducedMotion() ? 0 : ms));
 
 let nextMessage = 1;
 
+type NewMessage = Message extends infer M ? (M extends Message ? Omit<M, 'id'> : never) : never;
+const withId = (message: NewMessage): Message => ({ ...message, id: nextMessage++ }) as Message;
+
 export const useApp = create<AppState>()((set, get) => {
   const snapshot = (): Snapshot => ({ schema: get().schema, pins: get().pins });
 
-  const travel = (move: typeof undo) => {
-    const { busy, history, schema, pins } = get();
+  const say = (message: NewMessage) => set((s) => ({ messages: [...s.messages, withId(message)] }));
+
+  /** El turno en marcha, para poder detenerlo y esperarlo. */
+  let running: { abort: AbortController; done: Promise<unknown> } | null = null;
+
+  const start = async (provider: ModelProvider, user: string | null) => {
+    const abort = new AbortController();
+    const done = turn(provider, user, abort.signal);
+    running = { abort, done };
+    try {
+      return await done;
+    } finally {
+      running = null;
+    }
+  };
+
+  /** Un turno completo, venga de Claude o de una grabación. Devuelve si llegó algo de texto. */
+  const turn = async (provider: ModelProvider, user: string | null, signal: AbortSignal): Promise<boolean> => {
+    const before = snapshot();
+    const request = { ...buildRequest(get().turns, before.schema, user ?? ''), signal };
+    set({ busy: true, phase: 'think', highlights: NO_HIGHLIGHTS });
+    if (user !== null) say({ kind: 'user', text: user });
+
+    let understood = false;
+    const queue = createQueue({
+      getSchema: () => get().schema,
+      onStep: ({ schema, changes }) => {
+        if (changes.some((c) => c.kind === 'ignored')) return;
+        understood = true;
+        if (changes.length === 0) return;
+        set((s) => ({
+          schema,
+          phase: 'draw',
+          lastChanges: changes,
+          pins: movePins(s.pins, changes),
+          highlights: highlight(s.highlights, changes),
+          focus: focusOf(changes) ?? s.focus,
+        }));
+      },
+      onSpeech: (speech) => {
+        understood = true;
+        say(speech);
+      },
+      sleep,
+    });
+    signal.addEventListener('abort', () => queue.cancel(), { once: true });
+
+    const lines = createLineSplitter();
+    let raw = '';
+    let usage: Usage = { input: 0, output: 0 };
+    let error: ModelErrorCode | null = null;
+    try {
+      for await (const chunk of provider.stream(request)) {
+        if (signal.aborted) break;
+        if (chunk.kind === 'usage') usage = chunk.usage;
+        else {
+          raw += chunk.text;
+          queue.push(...lines.push(chunk.text));
+        }
+      }
+    } catch (e) {
+      error = e instanceof ModelError ? e.code : 'unknown';
+    }
+    const interrupted = signal.aborted || error !== null;
+    // A medias, la última línea puede estar cortada: no se dibuja ni se recuerda.
+    if (interrupted) {
+      lines.discard();
+      raw = raw.slice(0, raw.lastIndexOf('\n') + 1);
+    } else queue.push(...lines.end());
+    queue.close();
+    await queue.done;
+
+    const stopped = signal.aborted;
+    if (!stopped && !error && !understood) error = 'unreadable';
+    if (stopped) say({ kind: 'stopped' });
+    else if (error) say({ kind: 'error', code: error });
+
+    const answer = raw.trim();
+    const cut = stopped || error !== null;
+    set((s) => ({
+      busy: false,
+      phase: 'idle',
+      focus: null,
+      usage: { input: s.usage.input + usage.input, output: s.usage.output + usage.output },
+      turns: user !== null && answer ? [...s.turns, { user, assistant: answer, ...(cut && { note: 'interrupted' as const }) }] : s.turns,
+      // Todo el turno es un solo paso de deshacer.
+      history: sameSchema(before.schema, s.schema) ? s.history : record(s.history, before),
+    }));
+    return answer !== '';
+  };
+
+  const travel = (move: typeof undo, note: TurnNote) => {
+    const { busy, history, schema, pins, turns } = get();
     if (busy) return;
     const step = move(history, { schema, pins });
     if (!step) return;
@@ -58,54 +197,62 @@ export const useApp = create<AppState>()((set, get) => {
       pins: restorePins(step.state, schema, pins),
       highlights: NO_HIGHLIGHTS,
       focus: null,
+      // Claude recuerda sus respuestas: hay que decirle que el esquema ya no es el que dejó.
+      turns: annotate(turns, note),
     });
   };
 
   return {
-    schema: EMPTY_SCHEMA,
-    pins: {},
-    history: emptyHistory(),
-    highlights: NO_HIGHLIGHTS,
-    messages: [],
+    ...BLANK,
+    draft: '',
+    usage: { input: 0, output: 0 },
     busy: false,
-    autoFrame: true,
-    focus: null,
+    phase: 'idle',
+    demo: null,
 
-    async playTurn(text) {
-      if (get().busy) return;
-      const before = snapshot();
-      set({ busy: true, highlights: NO_HIGHLIGHTS });
-
-      const queue = createQueue({
-        getSchema: () => get().schema,
-        onStep: ({ schema, changes }) =>
-          set((s) => ({
-            schema,
-            pins: movePins(s.pins, changes),
-            highlights: highlight(s.highlights, changes),
-            focus: focusOf(changes) ?? s.focus,
-          })),
-        onSpeech: (speech) => set((s) => ({ messages: [...s.messages, { ...speech, id: nextMessage++ }] })),
-        sleep,
-      });
-      const lines = createLineSplitter();
-      queue.push(...lines.push(text), ...lines.end());
-      queue.close();
-
-      try {
-        await queue.done;
-      } finally {
-        // Todo el turno es un solo paso de deshacer.
-        set((s) => ({
-          busy: false,
-          focus: null,
-          history: sameSchema(before.schema, s.schema) ? s.history : record(s.history, before),
-        }));
-      }
+    async send(text, provider) {
+      const user = text.trim();
+      if (!user || get().busy) return;
+      set({ draft: '' });
+      if (containsKey(user)) return say({ kind: 'error', code: 'key-in-message' });
+      const answered = await start(provider, user);
+      // Sin respuesta, el pedido vuelve a la caja para no tener que escribirlo otra vez.
+      if (!answered && !get().draft) set({ draft: user });
     },
 
-    undo: () => travel(undo),
-    redo: () => travel(redo),
+    stop: () => running?.abort.abort(),
+
+    setDraft: (draft) => set({ draft }),
+
+    async playTurn(text) {
+      if (!get().busy) await start(recordedProvider(text), null);
+    },
+
+    async playDemo() {
+      if (get().busy) return;
+      let { demo } = get();
+      if (demo === null || demo >= DEMO.length) {
+        demo = 0;
+        set({ ...BLANK, demo });
+      }
+      const recorded = DEMO[demo];
+      if (!recorded) return;
+      set({ demo: demo + 1 });
+      await start(recordedProvider(recorded.text, reducedMotion() ? 0 : DEMO_THINK_MS), recorded.user);
+    },
+
+    async leaveDemo() {
+      if (get().demo === null) return;
+      running?.abort.abort();
+      await running?.done;
+      set({ ...BLANK, demo: null });
+    },
+
+    open: ({ schema, pins, turns, messages, draft }) =>
+      set({ ...BLANK, schema, pins, turns, draft, messages: messages.map(withId) }),
+
+    undo: () => travel(undo, 'undo'),
+    redo: () => travel(redo, 'redo'),
 
     clear() {
       const { busy, schema, history } = get();
@@ -116,6 +263,8 @@ export const useApp = create<AppState>()((set, get) => {
         pins: {},
         highlights: NO_HIGHLIGHTS,
         autoFrame: true,
+        // Es otro diseño: lo hablado antes ya no le sirve a Claude.
+        turns: [],
       });
     },
 

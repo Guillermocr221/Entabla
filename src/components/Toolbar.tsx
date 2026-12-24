@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { useApp } from '../store';
+import { useSettings } from '../store/settings';
 
 const BUTTON = 'min-h-11 rounded-[10px] px-2.5 text-[15px] enabled:hover:bg-white/10 disabled:opacity-40 wide:px-3';
 
@@ -12,9 +13,12 @@ export function Toolbar({ exportOpen, onToggleExport }: { exportOpen: boolean; o
 
   return (
     <header className="flex flex-wrap items-center gap-1 bg-panel px-4 py-1.5 [grid-area:head]">
-      <h1 className="mr-auto py-1 font-title text-[19px] leading-tight font-bold max-wide:w-full">
+      <h1 className="mr-auto py-1 font-title text-[19px] leading-tight font-bold max-wide:w-[calc(100%-6rem)]">
         {t.appName} <span className="ml-1 font-sans text-sm font-normal text-muted">{t.tagline}</span>
       </h1>
+      <button type="button" className={BUTTON} onClick={() => useSettings.getState().setOpen(true)}>
+        {t.settings}
+      </button>
       <button type="button" className={BUTTON} disabled={busy || !canUndo} onClick={undo}>
         {t.undo}
       </button>

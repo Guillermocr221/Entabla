@@ -80,5 +80,8 @@ export function useAnimatedPositions(options: Options) {
     setPositions(live.current);
   }, []);
 
-  return { positions, hold, release, move };
+  /** Dónde está ahora la tabla, a mitad de la animación si la hay. */
+  const positionOf = useCallback((name: string): Point | undefined => live.current[name], []);
+
+  return { positions, hold, release, move, positionOf };
 }
