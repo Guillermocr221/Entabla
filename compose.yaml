@@ -1,0 +1,19 @@
+# Bases de datos reales para comprobar el SQL exportado (npm run test:sql).
+# No guardan nada: los datos viven en memoria.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: entabla }
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-h', '127.0.0.1']
+      interval: 1s
+      retries: 60
+  mysql:
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: entabla }
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ['CMD', 'mysql', '-h127.0.0.1', '-uroot', '-pentabla', '-e', 'select 1']
+      interval: 2s
+      retries: 60
