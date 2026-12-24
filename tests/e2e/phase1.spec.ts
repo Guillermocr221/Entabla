@@ -11,7 +11,9 @@ const CLINIC = ['propietario', 'veterinario', 'mascota', 'cita'];
 const STORE = ['cliente', 'categoria', 'producto', 'pedido', 'pedido_detalle'];
 
 async function play(page: Page, which: 'clínica' | 'tienda', wait = true) {
-  await page.getByRole('button', { name: `Reproducir ${which}` }).click();
+  const replay = page.getByRole('button', { name: `Reproducir ${which}` });
+  if (!(await replay.isVisible())) await page.getByText('Desarrollo: turnos grabados').click();
+  await replay.click();
   if (wait) await expect(status(page)).toHaveText('Listo', { timeout: 15_000 });
 }
 
@@ -60,6 +62,8 @@ test.beforeEach(async ({ page }) => {
     if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text());
   });
   (page as Page & { problems?: string[] }).problems = problems;
+  // Con clave la app abre en blanco, sin la demostración. Aquí nada llama a la API.
+  await page.addInitScript(() => sessionStorage.setItem('entabla:clave', 'sk-ant-api03-falsa-para-pruebas'));
   await page.goto('/');
 });
 
