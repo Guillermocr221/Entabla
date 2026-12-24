@@ -1,6 +1,7 @@
-import { expect, type Page, type Request, test } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import { RECORDINGS } from '../../src/recordings';
 import { sse } from '../sse';
+import { test } from './base';
 
 const KEY = 'sk-ant-api03-falsa-para-pruebas';
 const API = 'https://api.anthropic.com/**';

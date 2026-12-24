@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './base';
 
 const cards = (page: Page) => page.locator('[data-table]');
 const card = (page: Page, name: string) => page.locator(`[data-table="${name}"]`);

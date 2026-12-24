@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { sse } from '../sse';
+import { test } from './base';
 
 test('la compilación de producción funciona con su política de seguridad', async ({ page }) => {
   const problems: string[] = [];
