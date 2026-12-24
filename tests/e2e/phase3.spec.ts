@@ -247,3 +247,11 @@ test('sin dictado oculta el micrófono, explica por qué y se puede escribir', a
   await page.keyboard.press('Enter');
   await expect.poll(() => pedidos).toEqual(['hola']);
 });
+
+test('en Brave oculta el micrófono y recomienda otro navegador', async ({ page }) => {
+  await fakeVoice(page, []);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'brave', { value: {} }));
+  await open(page);
+  await expect(mic(page)).toHaveCount(0);
+  await expect(page.getByText('Brave no permite dictar')).toBeVisible();
+});

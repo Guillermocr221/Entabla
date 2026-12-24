@@ -6,6 +6,8 @@ export const PAUSE_MS = 1700;
 export const SILENCE_MS = 30_000;
 /** Espera tras callar la voz de la app, para que el micrófono no recoja el final. */
 export const TAIL_MS = 400;
+/** Si el navegador oye pero no devuelve texto en este tiempo, se avisa. */
+export const BLANK_MS = 6000;
 const RESTART_MS = 250;
 /** Tope para recibir el texto definitivo al terminar. */
 const FINAL_MS = 1000;
@@ -13,7 +15,7 @@ const FINAL_MS = 1000;
 export interface VoiceState {
   readonly dictation: 'off' | 'opening' | 'on' | 'closing';
   readonly speaking: boolean;
-  readonly notice: DictationError | 'silence' | null;
+  readonly notice: DictationError | 'silence' | 'no-text' | null;
 }
 
 export interface VoiceDeps {
@@ -89,8 +91,12 @@ export function createVoice(deps: VoiceDeps) {
         meter?.start();
       },
       onText(next) {
-        if (!alive() || !next || next === text) return;
+        if (!alive()) return;
+        // Oyó algo, pero el servicio respondió vacío.
+        if (!next && !heard && !timers.has('blank')) after('blank', BLANK_MS, () => close('no-text'));
+        if (!next || next === text) return;
         text = heard = next;
+        clear('blank');
         pulseAt = performance.now();
         deps.setDraft([base, heard].filter(Boolean).join(' '));
         clear('silence');

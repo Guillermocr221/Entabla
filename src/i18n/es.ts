@@ -32,6 +32,7 @@ const notices: Record<NonNullable<VoiceState['notice']>, string> = {
   'no-microphone': 'No se encontró ningún micrófono. Puedes seguir por escrito.',
   service: 'El servicio de dictado de tu navegador no responde. Prueba otra vez o sigue por escrito.',
   unknown: 'No se pudo usar el micrófono. Prueba otra vez o sigue por escrito.',
+  'no-text': 'Tu navegador te oyó, pero no devolvió ningún texto. Prueba otra vez o sigue por escrito.',
   silence: 'Dejé de escuchar porque no oí nada. Pulsa el micrófono para seguir.',
 };
 
@@ -88,6 +89,7 @@ export const es = {
     replies: 'Responder con voz',
     handsFree: 'Manos libres',
     shortcut: 'Barra espaciadora para hablar',
+    noDictationBrave: 'Brave no permite dictar. Escribe tus pedidos, o abre Entabla en Chrome o Edge para hablar.',
     noDictation: 'Este navegador no permite dictar. Escribe tus pedidos, o usa Chrome, Edge o Safari para hablar.',
     noOutput: {
       'no-voice': 'Este equipo no tiene una voz en español, así que las respuestas solo se muestran escritas.',

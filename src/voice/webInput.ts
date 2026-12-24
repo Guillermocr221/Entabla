@@ -16,11 +16,26 @@ interface Recognition {
 
 type RecognitionClass = new () => Recognition;
 
+/**
+ * Elige el español que se le pide al servicio. Edge rechaza `es` y `es-419`, que son
+ * justo lo que declaran muchos navegadores en Latinoamérica: necesita un país.
+ */
+export function dictationLanguage(languages: readonly string[]): string {
+  for (const language of languages) {
+    if (/^es-[a-z]{2}$/i.test(language)) return language;
+    if (/^es-419$/i.test(language)) return 'es-MX';
+  }
+  return 'es-ES';
+}
+
+/** Brave trae la API de dictado, pero no la conecta con ningún servicio: siempre falla. */
+export const isBrave = () => 'brave' in navigator;
+
 /** `null` si el navegador no ofrece dictado. */
 export function createWebSpeechInput(): SpeechInput | null {
   const scope = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
   const Recognition = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
-  if (!Recognition) return null;
+  if (!Recognition || isBrave()) return null;
   // En Android el modo continuo repite frases ya reconocidas.
   const continuous = !/Android/i.test(navigator.userAgent);
 
@@ -34,7 +49,7 @@ export function createWebSpeechInput(): SpeechInput | null {
         ended = true;
         onEnd(error);
       };
-      recognition.lang = navigator.languages.find((l) => /^es\b/i.test(l)) ?? 'es-ES';
+      recognition.lang = dictationLanguage(navigator.languages);
       recognition.continuous = continuous;
       recognition.interimResults = true;
       recognition.onstart = onOpen;

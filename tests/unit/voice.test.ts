@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createVoice, PAUSE_MS, SILENCE_MS, TAIL_MS, type VoiceDeps, type VoiceState } from '../../src/voice/controller';
+import { BLANK_MS, createVoice, PAUSE_MS, SILENCE_MS, TAIL_MS, type VoiceDeps, type VoiceState } from '../../src/voice/controller';
 import type { DictationHandlers } from '../../src/voice/types';
+import { dictationLanguage } from '../../src/voice/webInput';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -36,6 +37,13 @@ function setup(options: Partial<VoiceDeps> = {}) {
   const mic = () => mics.at(-1) as (typeof mics)[number];
   return { voice, app, mics, mic, output, meter, endSpeech: () => changed(false) };
 }
+
+it('pide siempre un español con país, porque Edge rechaza `es` y `es-419`', () => {
+  expect(dictationLanguage(['es-419', 'es', 'es-ES', 'en'])).toBe('es-MX');
+  expect(dictationLanguage(['es', 'es-PE'])).toBe('es-PE');
+  expect(dictationLanguage(['es'])).toBe('es-ES');
+  expect(dictationLanguage(['en-US'])).toBe('es-ES');
+});
 
 describe('dictado', () => {
   it('muestra lo parcial y envía solo tras una pausa sin texto nuevo', () => {
@@ -106,6 +114,22 @@ describe('dictado', () => {
     voice.cancel();
     vi.advanceTimersByTime(SILENCE_MS);
     expect(app).toMatchObject({ sent: [], draft: 'hola' });
+  });
+
+  it('avisa si el navegador oye pero responde vacío, y no molesta si después llega texto', () => {
+    const { voice, app, mic } = setup();
+    voice.toggle();
+    mic().onOpen();
+    mic().onText('');
+    vi.advanceTimersByTime(BLANK_MS);
+    expect(app.state).toMatchObject({ dictation: 'off', notice: 'no-text' });
+    voice.toggle();
+    mic().onOpen();
+    mic().onText('');
+    mic().onText('hola');
+    vi.advanceTimersByTime(BLANK_MS);
+    mic().onEnd(null);
+    expect(app).toMatchObject({ sent: ['hola'], state: { notice: null } });
   });
 
   it('no abre el micrófono durante un turno', () => {

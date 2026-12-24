@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { useVoice } from '../store/voice';
+import { isBrave } from '../voice/webInput';
 
 /** Ajustes de voz a la vista y avisos del micrófono. */
 export function VoiceBar() {
@@ -8,7 +9,9 @@ export function VoiceBar() {
   const problem = notice
     ? t.voice.notices[notice]
     : !canDictate
-      ? t.voice.noDictation
+      ? isBrave()
+        ? t.voice.noDictationBrave
+        : t.voice.noDictation
       : output === 'ready'
         ? null
         : t.voice.noOutput[output];
