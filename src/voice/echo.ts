@@ -11,7 +11,10 @@ export type EchoMoment = 'during' | 'tail' | 'late';
 
 /** Palabras que bastan por sí solas para interrumpir. */
 const INTERRUPTIONS = new Set(
-  'no si para espera alto oye claude detente basta callate silencio stop ok vale correcto exacto claro dale gracias'.split(' '),
+  (
+    'no si para espera alto oye claude detente basta callate silencio stop ok vale correcto exacto claro dale gracias ' +
+    'wait hey enough quiet pause yes yeah right exactly sure thanks'
+  ).split(' '),
 );
 /** Con menos letras, parecerse a un trozo de frase no significa nada. */
 const SHORT = 5;

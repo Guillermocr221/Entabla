@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { currentLanguage } from '../i18n';
 import { createVoice, type VoiceState } from '../voice/controller';
 import { createVolumeMeter } from '../voice/meter';
 import { createWebSpeechInput } from '../voice/webInput';
@@ -17,7 +18,7 @@ interface Preferences {
 
 interface VoiceStore extends VoiceState, Preferences {
   readonly canDictate: boolean;
-  /** `no-voice`: el equipo no tiene ninguna voz en español. */
+  /** `no-voice`: el equipo no tiene ninguna voz en el idioma elegido. */
   readonly output: 'ready' | 'no-voice' | 'unsupported';
   readonly askingConsent: boolean;
 
@@ -27,8 +28,8 @@ interface VoiceStore extends VoiceState, Preferences {
   setReplies(on: boolean): void;
 }
 
-const input = createWebSpeechInput();
-const output = createWebSpeechOutput();
+const input = createWebSpeechInput(currentLanguage);
+const output = createWebSpeechOutput(currentLanguage);
 const outputState = () => (!output ? 'unsupported' : output.hasVoice() ? 'ready' : 'no-voice');
 
 function loadPreferences(): Preferences {
@@ -93,9 +94,12 @@ export const voice = createVoice({
   isBusy: () => useApp.getState().busy,
 });
 
+/** Vuelve a mirar si hay una voz para el idioma actual. */
+export const refreshVoice = (): void => useVoice.setState({ output: outputState() });
+
 /** Une la voz con la conversación: lee lo que dice Claude y envía lo que se dijo mientras trabajaba. */
 export function startVoice(): void {
-  output?.onVoices(() => useVoice.setState({ output: outputState() }));
+  output?.onVoices(refreshVoice);
   // Lo que se hable en otra pestaña, o al poner la clave, no es para Claude.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') voice.cancel('hidden');

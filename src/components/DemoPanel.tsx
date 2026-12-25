@@ -1,10 +1,12 @@
-import { t } from '../i18n';
+import { useLanguage, useT } from '../i18n';
 import { DEMO } from '../recordings/demo';
 import { useApp } from '../store';
 import { useSettings } from '../store/settings';
 
 /** Aviso de que las respuestas son grabadas, o de que falta la clave para seguir. */
 export function DemoPanel() {
+  const t = useT();
+  const lang = useLanguage((s) => s.lang);
   const demo = useApp((s) => s.demo);
   const busy = useApp((s) => s.busy);
   const hasKey = useSettings((s) => s.hasKey);
@@ -38,7 +40,7 @@ export function DemoPanel() {
             onClick={() => void useApp.getState().playDemo()}
             className="min-h-11 flex-1 rounded-[10px] border border-line px-3 enabled:hover:bg-white/10 disabled:opacity-40"
           >
-            {demo < DEMO.length ? t.demo.next : t.demo.again}
+            {demo < DEMO[lang].length ? t.demo.next : t.demo.again}
           </button>
         )}
       </div>

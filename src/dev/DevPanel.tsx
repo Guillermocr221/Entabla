@@ -1,9 +1,10 @@
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { RECORDINGS } from '../recordings';
 import { useApp } from '../store';
 
 /** Solo existe en desarrollo: reproduce turnos grabados sin llamar a la API. */
 export function DevPanel() {
+  const t = useT();
   const busy = useApp((s) => s.busy);
   const playTurn = useApp((s) => s.playTurn);
   return (

@@ -21,6 +21,9 @@ export const looksLikeKey = (text: string): boolean => /^sk-ant-(?!admin)[\w-]{1
 /** Detecta una clave pegada por error dentro de un mensaje. */
 export const containsKey = (text: string): boolean => /sk-ant-[\w-]{16,}/.test(text);
 
+/** Última barrera: nada con forma de clave llega a un proyecto guardado o exportado. */
+export const withoutKeys = (text: string): string => text.replace(/sk-ant-[\w-]{16,}/g, '[•••]');
+
 export function readKey(): string | null {
   for (const store of stores()) {
     const key = store.getItem(NAME);

@@ -151,6 +151,7 @@ async function open(page: Page, answers: string[] = []) {
   });
   await page.addInitScript((key) => sessionStorage.setItem('entabla:clave', key), KEY);
   await page.goto('/');
+  await expect(page.getByLabel('Tu mensaje')).toBeVisible();
   return pedidos;
 }
 

@@ -3,6 +3,8 @@ import { ConversationPanel } from './components/ConversationPanel';
 import { Diagram } from './components/diagram/Diagram';
 import { ExportPanel } from './components/ExportPanel';
 import { MicConsent } from './components/MicConsent';
+import { ProjectNotice } from './components/ProjectNotice';
+import { ProjectsDialog } from './components/ProjectsDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Toolbar } from './components/Toolbar';
 import { DevPanel } from './dev/DevPanel';
@@ -18,10 +20,12 @@ export function App() {
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] [grid-template-areas:'head'_'stage'_'side'] wide:grid-cols-[350px_minmax(0,1fr)] wide:grid-rows-[auto_minmax(0,1fr)] wide:[grid-template-areas:'head_head'_'side_stage']">
       <Toolbar exportOpen={exportOpen} onToggleExport={() => setExportOpen((open) => !open)} />
       <ConversationPanel>{import.meta.env.DEV && <DevPanel />}</ConversationPanel>
-      <div className="relative grid min-h-0 min-w-0 overflow-hidden [grid-area:stage] [grid-template-areas:'stage']">
+      <div className="relative grid min-h-0 min-w-0 overflow-clip [grid-area:stage] [grid-template-areas:'stage']">
         <Diagram />
+        <ProjectNotice />
         {exportOpen && <ExportPanel onClose={closeExport} />}
       </div>
+      <ProjectsDialog />
       <SettingsDialog />
       <MicConsent />
     </div>

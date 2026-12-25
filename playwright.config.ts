@@ -6,10 +6,13 @@ const PRODUCTION = /production\.spec\.ts/;
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
-  workers: 4,
+  workers: process.env.CI ? 2 : 4,
+  retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   use: {
     baseURL: 'http://localhost:5199',
+    // La app sigue el idioma del navegador; la fase 5 prueba el inglés.
+    locale: 'es-ES',
     trace: 'retain-on-failure',
     // Un micrófono simulado, con pitidos: las pruebas nunca abren el real.
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'] },

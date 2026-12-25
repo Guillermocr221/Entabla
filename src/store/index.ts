@@ -8,10 +8,11 @@ import type { Point, Positions } from '../engine/layout';
 import { createLineSplitter } from '../engine/lines';
 import { createQueue } from '../engine/queue';
 import { type Change, EMPTY_SCHEMA, findTable, sameSchema, type Schema } from '../engine/types';
+import { currentLanguage } from '../i18n';
 import { DEMO } from '../recordings/demo';
 import { containsKey } from './key';
 import { reducedMotion } from './motion';
-import type { Project } from './project';
+import { MAX_NAME, MAX_VERSIONS, type Project, type Version } from './project';
 
 /** Lo que guarda cada paso de deshacer. */
 interface Snapshot {
@@ -29,6 +30,10 @@ export type Message = { readonly id: number } & (
 export type Phase = 'idle' | 'think' | 'draw';
 
 export interface AppState extends Snapshot {
+  /** Nombre que puso la persona, o vacío. */
+  readonly name: string;
+  /** El esquema tras cada turno que lo cambió, del más antiguo al más nuevo. */
+  readonly versions: readonly Version[];
   readonly history: History<Snapshot>;
   /** Cambios del último turno: `tabla` o `tabla.columna`. */
   readonly highlights: ReadonlySet<string>;
@@ -60,7 +65,13 @@ export interface AppState extends Snapshot {
   /** Muestra el siguiente turno grabado; al terminar, vuelve a empezar. */
   playDemo(): Promise<void>;
   leaveDemo(): Promise<void>;
+  /** Detiene lo que esté en marcha y espera a que termine del todo. */
+  halt(): Promise<void>;
+  /** Muestra otro proyecto en lugar del actual. */
   open(project: Project): void;
+  setName(name: string): void;
+  /** Vuelve al esquema de una versión. Se puede deshacer. */
+  restore(version: Version): void;
   undo(): void;
   redo(): void;
   clear(): void;
@@ -76,6 +87,8 @@ const NO_HIGHLIGHTS: ReadonlySet<string> = new Set();
 const DEMO_THINK_MS = 1400;
 
 const BLANK = {
+  name: '',
+  versions: [],
   schema: EMPTY_SCHEMA,
   pins: {},
   history: emptyHistory<Snapshot>(),
@@ -117,7 +130,7 @@ export const useApp = create<AppState>()((set, get) => {
   /** Un turno completo, venga de Claude o de una grabación. Devuelve si llegó algo de texto. */
   const turn = async (provider: ModelProvider, user: string | null, signal: AbortSignal): Promise<boolean> => {
     const before = snapshot();
-    const request = { ...buildRequest(get().turns, before.schema, user ?? ''), signal };
+    const request = { ...buildRequest(get().turns, before.schema, user ?? '', currentLanguage()), signal };
     set({ busy: true, phase: 'think', highlights: NO_HIGHLIGHTS });
     if (user !== null) say({ kind: 'user', text: user });
 
@@ -179,6 +192,10 @@ export const useApp = create<AppState>()((set, get) => {
     const answer = raw.trim();
     const cut = stopped || error !== null;
     set((s) => ({
+      versions:
+        user === null || s.demo !== null || sameSchema(before.schema, s.schema)
+          ? s.versions
+          : [...s.versions, { at: Date.now(), label: user, schema: s.schema, pins: s.pins }].slice(-MAX_VERSIONS),
       busy: false,
       phase: 'idle',
       focus: null,
@@ -237,12 +254,13 @@ export const useApp = create<AppState>()((set, get) => {
 
     async playDemo() {
       if (get().busy) return;
+      const turns = DEMO[currentLanguage()];
       let { demo } = get();
-      if (demo === null || demo >= DEMO.length) {
+      if (demo === null || demo >= turns.length) {
         demo = 0;
         set({ ...BLANK, demo });
       }
-      const recorded = DEMO[demo];
+      const recorded = turns[demo];
       if (!recorded) return;
       set({ demo: demo + 1 });
       await start(recordedProvider(recorded.text, reducedMotion() ? 0 : DEMO_THINK_MS), recorded.user);
@@ -255,8 +273,29 @@ export const useApp = create<AppState>()((set, get) => {
       if (get().demo !== null) set({ ...BLANK, demo: null });
     },
 
-    open: ({ schema, pins, turns, messages, draft }) =>
-      set({ ...BLANK, schema, pins, turns, draft, messages: messages.map(withId) }),
+    async halt() {
+      running?.abort.abort();
+      await running?.done;
+      // `send` todavía puede devolver el pedido a la caja.
+      await new Promise((resolve) => setTimeout(resolve));
+    },
+
+    open: ({ messages, ...project }) => set({ ...BLANK, ...project, demo: null, messages: messages.map(withId) }),
+
+    setName: (name) => set({ name: name.slice(0, MAX_NAME) }),
+
+    restore(version) {
+      const { busy, schema, history, turns } = get();
+      if (busy || sameSchema(schema, version.schema)) return;
+      set({
+        history: record(history, snapshot()),
+        schema: version.schema,
+        pins: version.pins,
+        highlights: NO_HIGHLIGHTS,
+        autoFrame: true,
+        turns: annotate(turns, 'restored'),
+      });
+    },
 
     undo: () => travel(undo, 'undo'),
     redo: () => travel(redo, 'redo'),

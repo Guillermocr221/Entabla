@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef } from 'react';
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useVoice } from '../store/voice';
 
 /** Aviso previo al primer uso: el navegador puede enviar el audio a su propio servicio. */
 export function MicConsent() {
+  const t = useT();
   const open = useVoice((s) => s.askingConsent);
   const { answerConsent } = useVoice.getState();
   const dialog = useRef<HTMLDialogElement>(null);

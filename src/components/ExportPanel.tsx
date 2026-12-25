@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EXPORTERS } from '../engine/exporters';
-import { t } from '../i18n';
+import { useT } from '../i18n';
 import { useApp } from '../store';
+import { downloadText } from './download';
 
 const BUTTON = 'min-h-11 rounded-[10px] px-2 text-[15px] wide:px-3 hover:bg-canvas/10 focus-visible:outline-key';
 
 export function ExportPanel({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const schema = useApp((s) => s.schema);
   const [id, setId] = useState(EXPORTERS[0]?.id ?? '');
-  const [copyLabel, setCopyLabel] = useState<string>(t.copy);
+  const [copyLabel, setCopyLabel] = useState<'copy' | 'copied' | 'copyFailed'>('copy');
   const exporter = EXPORTERS.find((e) => e.id === id);
-  const result = useMemo(() => exporter?.export(schema, t.warning), [exporter, schema]);
+  const result = useMemo(() => exporter?.export(schema, t.warning), [exporter, schema, t]);
 
   useEffect(() => {
-    if (copyLabel === t.copy) return;
-    const timer = setTimeout(() => setCopyLabel(t.copy), 1500);
+    if (copyLabel === 'copy') return;
+    const timer = setTimeout(() => setCopyLabel('copy'), 1500);
     return () => clearTimeout(timer);
   }, [copyLabel]);
 
@@ -22,18 +24,11 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
 
   const copy = () =>
     navigator.clipboard.writeText(result.text).then(
-      () => setCopyLabel(t.copied),
-      () => setCopyLabel(t.copyFailed),
+      () => setCopyLabel('copied'),
+      () => setCopyLabel('copyFailed'),
     );
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([result.text], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${t.fileName}.${exporter.extension}`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => downloadText(`${t.fileName}.${exporter.extension}`, result.text);
 
   return (
     <section
@@ -54,7 +49,7 @@ export function ExportPanel({ onClose }: { onClose: () => void }) {
           ))}
         </select>
         <button type="button" className={BUTTON} disabled={!result.text} onClick={() => void copy()}>
-          {copyLabel}
+          {t[copyLabel]}
         </button>
         <button type="button" className={BUTTON} disabled={!result.text} onClick={download}>
           {t.download}

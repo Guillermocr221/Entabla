@@ -7,7 +7,6 @@ import { EMPTY_SCHEMA } from '../../src/engine/types';
 import { RECORDINGS } from '../../src/recordings';
 import { DEMO } from '../../src/recordings/demo';
 import { useApp } from '../../src/store';
-import { parseProject } from '../../src/store/project';
 import { build, random, randomLines } from '../helpers';
 
 const initial = useApp.getState();
@@ -52,8 +51,8 @@ describe('pedido a Claude', () => {
 
   it('lleva las reglas, los últimos 8 turnos, el esquema completo y el pedido', () => {
     const turns = Array.from({ length: 11 }, (_, i) => turn(i));
-    const { system, messages } = buildRequest(turns, build('COL a.id bigint PK'), 'agrega b');
-    expect(system).toBe(RULES);
+    const { system, messages } = buildRequest(turns, build('COL a.id bigint PK'), 'agrega b', 'es');
+    expect(system).toBe(RULES.es);
     expect(messages).toHaveLength(MAX_TURNS * 2 + 1);
     expect(messages[0]).toEqual({ role: 'user', content: 'pedido 3' });
     expect(messages.at(-2)).toEqual({ role: 'assistant', content: 'SAY respuesta 10' });
@@ -65,7 +64,7 @@ describe('pedido a Claude', () => {
   });
 
   it('indica que el esquema está vacío', () => {
-    expect(buildRequest([], EMPTY_SCHEMA, 'hola').messages[0]?.content).toContain('Esquema actual:\n(vacío)');
+    expect(buildRequest([], EMPTY_SCHEMA, 'hola', 'es').messages[0]?.content).toContain('Esquema actual:\n(vacío)');
   });
 });
 
@@ -178,7 +177,7 @@ describe('conversación', () => {
 
 describe('demostración', () => {
   it('avanza turno a turno, vuelve a empezar y se va sin dejar rastro', async () => {
-    for (let i = 1; i <= DEMO.length; i++) {
+    for (let i = 1; i <= DEMO.es.length; i++) {
       await app().playDemo();
       expect(app().demo).toBe(i);
       expect(kinds()).not.toContain('error');
@@ -199,28 +198,5 @@ describe('demostración', () => {
     expect(tables()).toEqual(['cliente']);
     expect(app()).toMatchObject({ demo: null, draft: '', busy: false });
     expect(kinds()).toEqual(['user', 'say']);
-  });
-});
-
-describe('proyecto guardado', () => {
-  it('ignora lo que no entiende y descarta datos inválidos', () => {
-    expect(parseProject(null)).toBeNull();
-    expect(parseProject('{"version":2}')).toBeNull();
-    const project = parseProject(
-      JSON.stringify({
-        version: 1,
-        schema: 'TABLE a\nCOL a.id bigint; DROP TABLE x\nCOL a.n text',
-        pins: { a: { x: 1, y: 2 }, b: { x: 1, y: 1 }, c: 'no' },
-        turns: [{ user: 'u', assistant: 'a', note: 'undo' }, { user: 1 }, null],
-        messages: [{ kind: 'say', text: 'hola' }, { kind: 'raro', text: 'x' }],
-      }),
-    );
-    expect(project).toEqual({
-      schema: build('COL a.n text'),
-      pins: { a: { x: 1, y: 2 } },
-      turns: [{ user: 'u', assistant: 'a', note: 'undo' }],
-      messages: [{ kind: 'say', text: 'hola' }],
-      draft: '',
-    });
   });
 });

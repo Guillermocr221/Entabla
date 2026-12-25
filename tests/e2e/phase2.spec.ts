@@ -145,7 +145,8 @@ test('la clave solo viaja a la API y no queda donde no debe', async ({ page, con
   expect(logs.join('\n')).not.toContain('sk-ant');
   const stored = () => page.evaluate(() => ({ local: JSON.stringify({ ...localStorage }), session: { ...sessionStorage } }));
   expect((await stored()).local).not.toContain('sk-ant');
-  expect((await stored()).session).toEqual({ 'entabla:clave': KEY });
+  // Además de la clave, la pestaña solo recuerda qué proyecto tiene abierto.
+  expect((await stored()).session).toEqual({ 'entabla:clave': KEY, 'entabla:abierto': expect.stringMatching(/^[\da-f-]{36}$/) });
   expect(await context.cookies()).toEqual([]);
   await button(page, 'Ver SQL').click();
   await page.getByRole('banner').getByRole('button', { name: 'Ajustes' }).click();
@@ -155,10 +156,10 @@ test('la clave solo viaja a la API y no queda donde no debe', async ({ page, con
   // Otra pestaña no la recibe, y el botón la borra.
   const other = await context.newPage();
   await other.goto('/');
-  expect(await other.evaluate(() => sessionStorage.length)).toBe(0);
+  expect(await other.evaluate(() => Object.keys(sessionStorage))).toEqual(['entabla:abierto']);
   await expect(other.getByText('Falta tu clave de Claude')).toBeVisible();
   await button(page, 'Borrar la clave').click();
-  expect((await stored()).session).toEqual({});
+  expect(Object.keys((await stored()).session)).toEqual(['entabla:abierto']);
   await expect(page.getByLabel('Clave de la API')).toHaveValue('');
 });
 

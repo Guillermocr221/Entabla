@@ -1,3 +1,4 @@
+import type { Lang } from '../i18n';
 import type { DictationError, SpeechInput } from './types';
 
 /** Lo que se usa de la Web Speech API; TypeScript no incluye su constructor. */
@@ -16,23 +17,27 @@ interface Recognition {
 
 type RecognitionClass = new () => Recognition;
 
+const DEFAULT_COUNTRY: Record<Lang, string> = { es: 'es-ES', en: 'en-US' };
+
 /**
- * Elige el español que se le pide al servicio. Edge rechaza `es` y `es-419`, que son
+ * Elige la variante del idioma que se le pide al servicio. Edge rechaza `es` y `es-419`, que son
  * justo lo que declaran muchos navegadores en Latinoamérica: necesita un país.
  */
-export function dictationLanguage(languages: readonly string[]): string {
+export function dictationLanguage(languages: readonly string[], lang: Lang): string {
   for (const language of languages) {
-    if (/^es-[a-z]{2}$/i.test(language)) return language;
-    if (/^es-419$/i.test(language)) return 'es-MX';
+    const [base, country] = language.toLowerCase().split('-');
+    if (base !== lang || !country) continue;
+    if (/^[a-z]{2}$/.test(country)) return language;
+    if (country === '419') return 'es-MX';
   }
-  return 'es-ES';
+  return DEFAULT_COUNTRY[lang];
 }
 
 /** Brave trae la API de dictado, pero no la conecta con ningún servicio: siempre falla. */
 export const isBrave = () => 'brave' in navigator;
 
 /** `null` si el navegador no ofrece dictado. */
-export function createWebSpeechInput(): SpeechInput | null {
+export function createWebSpeechInput(language: () => Lang): SpeechInput | null {
   const scope = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
   const Recognition = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
   if (!Recognition || isBrave()) return null;
@@ -49,7 +54,7 @@ export function createWebSpeechInput(): SpeechInput | null {
         ended = true;
         onEnd(error);
       };
-      recognition.lang = dictationLanguage(navigator.languages);
+      recognition.lang = dictationLanguage(navigator.languages, language());
       recognition.continuous = continuous;
       recognition.interimResults = true;
       recognition.onstart = onOpen;

@@ -8,12 +8,12 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { layout, TABLE_WIDTH, tableHeight } from '../../engine/layout';
 import { findTable, isUniqueAlone, type Schema } from '../../engine/types';
-import { t } from '../../i18n';
+import { useT } from '../../i18n';
 import { useApp } from '../../store';
 import { reducedMotion } from '../../store/motion';
 import type { Size } from './geometry';
 import { RefEdge, type RefEdgeType } from './RefEdge';
-import { type TableData, TableNode, type TableNodeType } from './TableNode';
+import { TABLE_HELP, type TableData, TableNode, type TableNodeType } from './TableNode';
 import { useAnimatedPositions } from './useAnimatedPositions';
 import { setLocator } from './locator';
 
@@ -27,6 +27,7 @@ export const Diagram = () => (
 );
 
 function Canvas() {
+  const t = useT();
   const { schema, pins, highlights, focus, autoFrame, pin, setAutoFrame } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box);
@@ -53,7 +54,7 @@ function Canvas() {
   }, [positionOf, getViewport]);
 
   const data = useMemo(() => tableData(schema, highlights), [schema, highlights]);
-  const edges = useMemo(() => refEdges(schema, highlights), [schema, highlights]);
+  const edges = useMemo(() => refEdges(schema, highlights, t.edge), [schema, highlights, t]);
   const nodes = schema.tables.map((table): TableNodeType => {
     const height = tableHeight(table);
     return {
@@ -65,6 +66,8 @@ function Canvas() {
       // La tarjeta tiene medidas fijas, así que React Flow no necesita esperar a medirla.
       measured: { width: TABLE_WIDTH, height },
       data: data.get(table.name) as TableData,
+      // La tarjeta ya se describe sola; «node» no le dice nada a quien usa un lector de pantalla.
+      domAttributes: { 'aria-roledescription': undefined },
     };
   });
 
@@ -76,7 +79,7 @@ function Canvas() {
   );
 
   return (
-    <main ref={box} aria-label={t.diagram} className="relative min-h-0 min-w-0 overflow-hidden [grid-area:stage]">
+    <main ref={box} aria-label={t.diagram} className="relative min-h-0 min-w-0 overflow-clip [grid-area:stage]">
       <ReactFlow<TableNodeType, RefEdgeType>
         nodes={nodes}
         edges={edges}
@@ -100,6 +103,7 @@ function Canvas() {
         nodesConnectable={false}
         nodesFocusable={false}
         edgesFocusable={false}
+        disableKeyboardA11y
         elementsSelectable={false}
         zoomOnDoubleClick={false}
         deleteKeyCode={null}
@@ -110,6 +114,9 @@ function Canvas() {
       >
         <Background gap={26} size={2.4} color="var(--color-dots)" />
       </ReactFlow>
+      <p id={TABLE_HELP} hidden>
+        {t.tableHelp}
+      </p>
       <p data-testid="summary" className="pointer-events-none absolute top-3 left-4 text-sm text-accent">
         {schema.tables.length ? t.summary(schema.tables.length, schema.refs.length) : t.emptyCanvas}
       </p>
@@ -119,6 +126,7 @@ function Canvas() {
 }
 
 function ViewControls() {
+  const t = useT();
   const { zoomIn, zoomOut } = useReactFlow();
   const setAutoFrame = useApp((s) => s.setAutoFrame);
   const tidy = useApp((s) => s.tidy);
@@ -152,7 +160,7 @@ function tableData(schema: Schema, highlights: ReadonlySet<string>): Map<string,
       table.name,
       {
         table,
-        foreign: new Set(schema.refs.filter((r) => r.table === table.name).map((r) => r.column)),
+        foreign: new Map(schema.refs.filter((r) => r.table === table.name).map((r) => [r.column, `${r.refTable}.${r.refColumn}`])),
         hot: highlights.has(table.name),
         hotColumns: new Set(table.columns.map((c) => c.name).filter((c) => highlights.has(`${table.name}.${c}`))),
       },
@@ -160,7 +168,7 @@ function tableData(schema: Schema, highlights: ReadonlySet<string>): Map<string,
   );
 }
 
-function refEdges(schema: Schema, highlights: ReadonlySet<string>): RefEdgeType[] {
+function refEdges(schema: Schema, highlights: ReadonlySet<string>, describe: (from: string, to: string) => string): RefEdgeType[] {
   return schema.refs.flatMap((r) => {
     const table = findTable(schema, r.table);
     const row = table?.columns.findIndex((c) => c.name === r.column) ?? -1;
@@ -172,6 +180,7 @@ function refEdges(schema: Schema, highlights: ReadonlySet<string>): RefEdgeType[
       type: 'ref' as const,
       source: r.table,
       target: r.refTable,
+      ariaLabel: describe(`${r.table}.${r.column}`, `${r.refTable}.${r.refColumn}`),
       data: { row, refRow, one: isUniqueAlone(table, column), hot: highlights.has(`${r.table}.${r.column}`) },
     };
   });
